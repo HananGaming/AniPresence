@@ -1,0 +1,18 @@
+[package]
+name = "anipresence-core"
+version = "0.1.0"
+edition = "2021"
+description = "Platform-agnostic core engine for AniPresence (title matching, episode parsing, sync decisions)"
+publish = false
+
+[lib]
+# Produces libanipresence_core.so for Android; System.loadLibrary("anipresence_core")
+name = "anipresence_core"
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+# Keep dependencies minimal. JNI bindings will be added to the Android-facing
+# layer when the bridge is implemented (see docs/jni.md).
+
+[profile.release]
+lto = "thin"

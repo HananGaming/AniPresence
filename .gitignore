@@ -1,0 +1,56 @@
+# ---- Gradle / Android build outputs ----
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+output.json
+release/
+
+# Android local configuration (machine-specific SDK path)
+local.properties
+
+# ---- Native build outputs (Rust / NDK) ----
+rust/target/
+target/
+obj/
+*.so.debug
+# Rust libraries are built and copied into jniLibs by the build;
+# do not commit generated binaries.
+android/app/src/main/jniLibs/
+
+# ---- Signing material: NEVER commit ----
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+*.pem
+*.key
+
+# ---- Secrets / local env ----
+.env
+.env.*
+secrets.properties
+secrets.xml
+
+# ---- Kotlin ----
+.kotlin/
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+.fleet/
+*.hprof
+
+# ---- OS ----
+.DS_Store
+Thumbs.db

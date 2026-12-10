@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Network access for AniList / MyAnimeList sync -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="AniPresence"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+</manifest>
