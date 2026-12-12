@@ -9,6 +9,7 @@ import com.anipresence.data.account.AuthRepository
 import com.anipresence.data.account.SecureTokenStore
 import com.anipresence.data.anilist.AniListClient
 import com.anipresence.data.anime.TrackingRepository
+import com.anipresence.data.correction.CorrectionStore
 import com.anipresence.data.mal.MalClient
 import com.anipresence.data.net.HttpJsonClient
 import com.anipresence.playback.PlaybackRepository
@@ -46,8 +47,10 @@ class AppContainer(context: Context) {
     /** Process-lifetime scope for detection and sync work. */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    val correctionStore: CorrectionStore = CorrectionStore(appContext)
+
     val playbackRepository: PlaybackRepository =
-        PlaybackRepository(rustCore, applicationScope)
+        PlaybackRepository(rustCore, applicationScope, correctionStore, preferences)
 
     val pendingUpdateStore: PendingUpdateStore = PendingUpdateStore(appContext)
 

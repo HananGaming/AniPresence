@@ -78,6 +78,25 @@ class SyncCoordinator(
         scope.launch { processQueue() }
     }
 
+    suspend fun enqueue(
+        provider: Provider,
+        animeId: Long,
+        animeTitle: String,
+        episode: Int,
+        status: String? = null,
+    ) {
+        queue.upsert(
+            PendingUpdate(
+                provider = provider.id,
+                animeId = animeId,
+                animeTitle = animeTitle,
+                episode = episode,
+                status = status,
+                createdAtMs = clock(),
+            ),
+        )
+    }
+
     private suspend fun handleDetected(media: DetectedMedia) {
         val episode = media.episode ?: return
         val key = "${media.packageName}|${media.title}|$episode"
@@ -91,15 +110,7 @@ class SyncCoordinator(
                 else -> continue
             }
             val match = tracking.bestMatch(media.title, candidates) ?: continue
-            queue.upsert(
-                PendingUpdate(
-                    provider = provider.id,
-                    animeId = match.id,
-                    animeTitle = match.title,
-                    episode = episode,
-                    createdAtMs = clock(),
-                ),
-            )
+            enqueue(provider, match.id, match.title, episode)
         }
         processQueue()
     }

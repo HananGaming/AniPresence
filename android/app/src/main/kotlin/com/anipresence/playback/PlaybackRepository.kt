@@ -2,6 +2,8 @@ package com.anipresence.playback
 
 import com.anipresence.core.NativeResult
 import com.anipresence.core.RustCore
+import com.anipresence.data.UserPreferencesRepository
+import com.anipresence.data.correction.CorrectionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,10 +20,24 @@ import kotlinx.coroutines.launch
 class PlaybackRepository(
     private val core: RustCore,
     private val scope: CoroutineScope,
+    private val corrections: CorrectionStore,
+    preferences: UserPreferencesRepository,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _current = MutableStateFlow<DetectedMedia?>(null)
     val current: StateFlow<DetectedMedia?> = _current.asStateFlow()
+
+    @Volatile
+    private var detectionEnabled = true
+
+    init {
+        scope.launch {
+            preferences.detectionEnabled.collect { enabled ->
+                detectionEnabled = enabled
+                if (!enabled) _current.value = null
+            }
+        }
+    }
 
     /** Metadata observed for a session, before Rust parsing. */
     data class RawMedia(
@@ -38,6 +54,7 @@ class PlaybackRepository(
     )
 
     fun onMedia(raw: RawMedia) {
+        if (!detectionEnabled) return
         // Ignore ads, trailers and notification blips.
         if (raw.durationMs != null && raw.durationMs in 1..MIN_DURATION_MS) return
         scope.launch {
@@ -51,7 +68,10 @@ class PlaybackRepository(
                 is NativeResult.Success -> result.value
                 else -> null
             }
-            val cleanedTitle = parsed?.title?.takeIf { it.isNotBlank() } ?: raw.title
+            val correction = corrections.find(raw.packageName, raw.title)
+            val cleanedTitle = correction?.correctedTitle?.takeIf { it.isNotBlank() }
+                ?: parsed?.title?.takeIf { it.isNotBlank() }
+                ?: raw.title
             val next = DetectedMedia(
                 packageName = raw.packageName,
                 appLabel = raw.appLabel,
@@ -59,7 +79,11 @@ class PlaybackRepository(
                 rawTitle = raw.title,
                 artist = raw.artist,
                 album = raw.album,
-                episode = if (raw.kind == MediaKind.Music) null else parsed?.episode,
+                episode = if (raw.kind == MediaKind.Music) {
+                    null
+                } else {
+                    correction?.episode ?: parsed?.episode
+                },
                 season = if (raw.kind == MediaKind.Music) null else parsed?.season,
                 isPlaying = raw.isPlaying,
                 positionMs = raw.positionMs,

@@ -8,11 +8,15 @@ import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val showNormalizationPanel: Boolean = true,
+    val detectionEnabled: Boolean = true,
+    val autoSyncEnabled: Boolean = true,
+    val autoCompleteEnabled: Boolean = true,
     val isLoaded: Boolean = false,
     val isSaving: Boolean = false,
     val saveFailed: Boolean = false,
@@ -26,11 +30,24 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            preferencesRepository.showNormalizationPanel.collect { showPanel ->
-                _uiState.update { state ->
-                    state.copy(
-                        showNormalizationPanel = showPanel,
-                        isLoaded = true,
+            combine(
+                preferencesRepository.showNormalizationPanel,
+                preferencesRepository.detectionEnabled,
+                preferencesRepository.autoSyncEnabled,
+                preferencesRepository.autoCompleteEnabled,
+            ) { showPanel, detection, autoSync, autoComplete ->
+                SettingsUiState(
+                    showNormalizationPanel = showPanel,
+                    detectionEnabled = detection,
+                    autoSyncEnabled = autoSync,
+                    autoCompleteEnabled = autoComplete,
+                    isLoaded = true,
+                )
+            }.collect { loaded ->
+                _uiState.update { current ->
+                    loaded.copy(
+                        isSaving = current.isSaving,
+                        saveFailed = current.saveFailed,
                     )
                 }
             }
@@ -38,14 +55,28 @@ class SettingsViewModel(
     }
 
     fun onShowNormalizationPanelChange(show: Boolean) {
+        persist { preferencesRepository.setShowNormalizationPanel(show) }
+    }
+
+    fun onDetectionEnabledChange(enabled: Boolean) {
+        persist { preferencesRepository.setDetectionEnabled(enabled) }
+    }
+
+    fun onAutoSyncEnabledChange(enabled: Boolean) {
+        persist { preferencesRepository.setAutoSyncEnabled(enabled) }
+    }
+
+    fun onAutoCompleteEnabledChange(enabled: Boolean) {
+        persist { preferencesRepository.setAutoCompleteEnabled(enabled) }
+    }
+
+    private fun persist(block: suspend () -> Unit) {
         if (_uiState.value.isSaving) return
 
         viewModelScope.launch {
-            _uiState.update { state ->
-                state.copy(isSaving = true, saveFailed = false)
-            }
+            _uiState.update { state -> state.copy(isSaving = true, saveFailed = false) }
             try {
-                preferencesRepository.setShowNormalizationPanel(show)
+                block()
             } catch (_: IOException) {
                 _uiState.update { state -> state.copy(saveFailed = true) }
             } finally {
