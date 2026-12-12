@@ -18,52 +18,68 @@ A small, stable, safe boundary between the Android app (Kotlin) and the Rust cor
 package com.anipresence.core
 
 object AniPresenceNative {
+    private var loaded = false
+
     init {
-        System.loadLibrary("anipresence_core")
+        // A missing ABI/library must not crash the app.
+        loaded = try {
+            System.loadLibrary("anipresence_core")
+            true
+        } catch (_: UnsatisfiedLinkError) {
+            false
+        }
     }
 
-    external fun normalizeTitle(input: String): String
+    fun normalizeTitle(input: String): String? =
+        if (loaded) nativeNormalizeTitle(input) else null
+
+    // Instance method of the object: JNI receives a jobject, not a jclass.
+    private external fun nativeNormalizeTitle(input: String): String
 }
 ```
 
 - Load the library once and handle `UnsatisfiedLinkError` (missing ABI/library).
 - Prefer primitives, strings and byte arrays. For structured data use a documented schema (JSON or protobuf).
+- `object` members are instance methods. For a `jclass` second argument, use a top-level function or `@JvmStatic` in a companion object.
 
 ## Rust side
 
+The bridge lives in `rust/src/jni_bridge.rs` and is compiled for Android only
+(`#[cfg(target_os = "android")]`). It targets the current `jni` crate API
+(`jni = "0.22"`, verified on <https://docs.rs/jni/>):
+
 ```rust
-use jni::JNIEnv;
-use jni::objects::{JClass, JString};
-use jni::sys::jstring;
+use jni::objects::{JObject, JString};
+use jni::EnvUnowned;
 
-#[no_mangle]
-pub extern "system" fn Java_com_anipresence_core_AniPresenceNative_normalizeTitle(
-    mut env: JNIEnv,
-    _class: JClass,
-    input: JString,
-) -> jstring {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let input: String = env.get_string(&input).map(Into::into).unwrap_or_default();
-        anipresence_core::normalize_title(&input)
-    }));
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_anipresence_core_AniPresenceNative_nativeNormalizeTitle<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _this: JObject<'caller>,
+    input: JString<'caller>,
+) -> JString<'caller> {
+    // with_env attaches the thread and guards the closure against panics.
+    let outcome = unowned_env.with_env(|env| -> Result<_, jni::errors::Error> {
+        let input = input.try_to_string(env)?;
+        JString::from_str(env, crate::normalize_title(&input))
+    });
 
-    match result {
-        Ok(value) => env
-            .new_string(value)
-            .map(|s| s.into_raw())
-            .unwrap_or(std::ptr::null_mut()),
-        Err(_) => {
-            let _ = env.throw_new("java/lang/RuntimeException", "panic in normalizeTitle");
-            std::ptr::null_mut()
-        }
-    }
+    // Maps errors and panics to a Java RuntimeException (or a default value).
+    outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 ```
 
 Notes:
-- Symbol format: `Java_<package>_<class>_<method>` with JNI name escaping.
+- Symbol format: `Java_<package>_<class>_<method>` with JNI name escaping. Overloaded native methods require the long mangled form; avoid overloads.
+- Do not call JNI before `EnvUnowned::with_env`; it initializes the crate and establishes the thread attachment for the call.
 - The crate produces `libanipresence_core.so` (`crate-type = ["cdylib"]`) and must match `System.loadLibrary("anipresence_core")`.
-- The `jni` crate dependency will be added when the bridge is implemented; pin a version and verify its docs: https://docs.rs/jni/
+- The dependency is Android-only:
+  ```toml
+  [target.'cfg(target_os = "android")'.dependencies]
+  jni = "0.22"
+  ```
+- Cross-compile with `rust/build-android.sh` (requires NDK and the Rust Android targets).
+
 
 ## Data mapping
 
@@ -74,6 +90,29 @@ Notes:
 | `Boolean`       | `jboolean`                    |
 | `ByteArray`     | `jbyteArray`                  |
 | complex objects | JSON string or byte payload   |
+
+## Wire formats
+
+Structured results are encoded as strings with the ASCII unit separator
+(`\u001F`, one field separator) so the JNI surface stays primitive. Empty
+fields mean "unknown". Kotlin parses them in `NativeWire`.
+
+| Kotlin external | Rust return fields |
+| --- | --- |
+| `nativeNormalizeTitle(input)` | `title` |
+| `nativeParseMedia(title, artist, album)` | `title`, `episode`, `season` |
+| `nativeMatchTitle(query, candidates)` | `index`, `score` (`index = -1` when nothing matches; candidates are newline-separated) |
+| `nativeDecideProgress(progress, total, status, detected, autoComplete)` | `action` (`none`/`update`), `episode`, `status` |
+| `nativeAnimePresence(title, episode, total, paused, startedAt)` | `details`, `state`, `largeText`, `startTimestamp` |
+| `nativeMusicPresence(track, artist, paused, startedAt)` | `details`, `state`, `largeText`, `startTimestamp` |
+| `nativeDiscordHandshake(clientId)` | JSON payload (not field-separated) |
+| `nativeDiscordSetActivity(details, state, largeText, startTimestamp, pid, nonce)` | JSON payload |
+| `nativeDiscordClearActivity(pid, nonce)` | JSON payload |
+
+Sentinels: `episode = -1`, `total = -1`, `startedAt = -1` mean unknown.
+`progress = -1` means the entry has no provider-side progress yet. Callers
+must strip newlines and `\u001F` from free-form titles before packing
+candidates.
 
 ## Error handling
 
