@@ -11,6 +11,12 @@ import com.anipresence.data.anilist.AniListClient
 import com.anipresence.data.anime.TrackingRepository
 import com.anipresence.data.mal.MalClient
 import com.anipresence.data.net.HttpJsonClient
+import com.anipresence.playback.PlaybackRepository
+import com.anipresence.sync.PendingUpdateStore
+import com.anipresence.sync.SyncCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Manual dependency container for the single-activity app.
@@ -36,4 +42,20 @@ class AppContainer(context: Context) {
     val titleNormalizer: RustTitleNormalizer = RustTitleNormalizer()
     val trackingRepository: TrackingRepository =
         TrackingRepository(authRepository, anilistClient, malClient, rustCore)
+
+    /** Process-lifetime scope for detection and sync work. */
+    val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val playbackRepository: PlaybackRepository =
+        PlaybackRepository(rustCore, applicationScope)
+
+    val pendingUpdateStore: PendingUpdateStore = PendingUpdateStore(appContext)
+
+    val syncCoordinator: SyncCoordinator = SyncCoordinator(
+        queue = pendingUpdateStore,
+        tracking = trackingRepository,
+        auth = authRepository,
+        preferences = preferences,
+        scope = applicationScope,
+    )
 }
