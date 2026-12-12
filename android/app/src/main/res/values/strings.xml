@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AniPresence</string>
+    <string name="app_logo_description">AniPresence play and star logo</string>
+    <string name="nav_back">Go back</string>
+
+    <string name="home_kicker">ANIME · SYNC · PRESENCE</string>
+    <string name="home_tagline">Your anime. Your presence.</string>
+    <string name="home_foundation_body">A focused foundation for playback awareness and library syncing. Every integration below reflects its real status.</string>
+    <string name="foundation_badge">FOUNDATION BUILD</string>
+    <string name="overview_title">Overview</string>
+    <string name="connections_title">Connections</string>
+
+    <string name="playback_detection">Playback detection</string>
+    <string name="coming_soon">Coming soon</string>
+    <string name="not_connected">Not connected</string>
+    <string name="not_implemented">Not implemented</string>
+    <string name="status_local">Local</string>
+    <string name="playback_status_body">Detection is not implemented. AniPresence is not observing media apps, so no live playback can be reported.</string>
+    <string name="playback_action">Start detection (coming soon)</string>
+    <string name="activity_title">Anime Activity</string>
+    <string name="activity_card_body">Open the activity hub. Playback history and live session details are not available yet.</string>
+
+    <string name="anilist">AniList</string>
+    <string name="myanimelist">MyAnimeList</string>
+    <string name="discord">Discord</string>
+    <string name="integration_card_body">%1$s account integration is coming soon. No account data is loaded.</string>
+    <string name="discord_card_body">Rich Presence is not enabled, and no activity is shared.</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_card_body">Manage the normalization preview preference and review real feature availability.</string>
+
+    <string name="rust_lab">Rust lab</string>
+    <string name="normalization_title">Title normalization</string>
+    <string name="rust_connected">Rust core loaded</string>
+    <string name="rust_unavailable">Rust core unavailable</string>
+    <string name="normalization_body">Runs locally through Kotlin → JNI → Rust. The current engine trims surrounding whitespace, lowercases, and collapses whitespace runs.</string>
+    <string name="title_hint">Anime title</string>
+    <string name="normalize">Normalize title</string>
+    <string name="normalizing">Normalizing…</string>
+    <string name="result_label">Normalized result</string>
+    <string name="empty_normalization_result">(empty string)</string>
+    <string name="normalization_empty_explanation">The Rust engine returned an empty string.</string>
+    <string name="native_loading_body">Calling the Rust core on a background thread…</string>
+    <string name="native_unavailable_body">The native library is not packaged for this device or ABI. Rebuild with the Rust Android libraries to enable this preview.</string>
+    <string name="native_error_body">The Rust call failed. Your input was not changed. Try again.</string>
+
+    <string name="activity_screen_kicker">PLAYBACK AWARENESS</string>
+    <string name="activity_empty_title">No activity to show</string>
+    <string name="activity_empty_body">Playback detection is not implemented yet. This build does not inspect media sessions or notifications, so it cannot report what is playing.</string>
+    <string name="activity_pipeline_title">A transparent starting point</string>
+    <string name="activity_pipeline_body">Live media details, anime matching, episode progress, and sync history will be added with their respective features. No sample activity is shown.</string>
+    <string name="activity_permission_note">No notification or media permissions are requested by this screen.</string>
+
+    <string name="account_kicker">ACCOUNT INTEGRATION</string>
+    <string name="account_screen_title">%1$s account</string>
+    <string name="account_screen_body">Connect your %1$s identity in a future release. For now, the status is accurately reported as Not connected.</string>
+    <string name="account_connection_label">Account status</string>
+    <string name="account_no_data_body">No sign-in has been started. No profile, library, or synchronization data is available.</string>
+    <string name="account_connect_action">Connect %1$s (coming soon)</string>
+    <string name="account_privacy_title">No credentials collected</string>
+    <string name="account_privacy_body">This build does not request %1$s credentials or store account tokens.</string>
+
+    <string name="discord_kicker">RICH PRESENCE</string>
+    <string name="discord_title">Discord integration</string>
+    <string name="discord_body">Share anime activity with Discord in a future release. Rich Presence is currently not implemented.</string>
+    <string name="discord_connection_label">Discord status</string>
+    <string name="discord_no_data_body">No Discord authorization has been started, and no playback activity is being shared.</string>
+    <string name="discord_action">Connect Discord (coming soon)</string>
+    <string name="discord_privacy_title">Nothing is shared</string>
+    <string name="discord_privacy_body">This build does not communicate with Discord or store Discord credentials.</string>
+
+    <string name="settings_kicker">LOCAL PREFERENCES</string>
+    <string name="settings_intro">A small, honest set of controls for the current foundation.</string>
+    <string name="settings_interface_title">Interface</string>
+    <string name="show_normalization">Show normalization panel</string>
+    <string name="show_normalization_body">Show or hide the Rust title normalization panel on Home. This is the only preference persisted by this build.</string>
+    <string name="normalization_switch_description">Show normalization panel on Home</string>
+    <string name="preference_saved_locally">Saved on this device with Preferences DataStore. It does not enable playback detection.</string>
+    <string name="preference_save_error">Could not save the preference. Try again.</string>
+    <string name="settings_availability_title">Feature availability</string>
+    <string name="settings_about_title">About this build</string>
+    <string name="settings_theme_row">Dark theme</string>
+    <string name="settings_theme_value">Always on</string>
+    <string name="settings_about_body">AniPresence uses an always-dark, anime-inspired theme. Only the normalization panel preference is stored; no account tokens or functional detection settings are stored.</string>
+</resources>

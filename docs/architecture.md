@@ -44,12 +44,16 @@ Rule of thumb: if it needs Android APIs or user interaction, it stays in Kotlin.
 ```text
 android/
   app/                      # application module
+    src/main/kotlin/         # Kotlin app code + JNI bridge (com.anipresence.core)
+    src/main/res/            # resources (theme, strings, icon)
   build.gradle.kts          # Gradle root build file
   settings.gradle.kts
 
 rust/
-  Cargo.toml                # anipresence-core crate
+  Cargo.toml                # anipresence-core crate (jni dependency is Android-only)
   src/lib.rs                # core logic (no JNI types)
+  src/jni_bridge.rs         # JNI boundary layer (Android targets only)
+  build-android.sh          # cross-compiles the core into android jniLibs
 ```
 
 As the app grows, the Android side should split into feature and core modules (see the global `android-kotlin` skill references). Keep the Rust crate free of JNI types; add the JNI bridge as a separate boundary layer.

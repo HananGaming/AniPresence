@@ -2,6 +2,7 @@
 name = "anipresence-core"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.85"
 description = "Platform-agnostic core engine for AniPresence (title matching, episode parsing, sync decisions)"
 publish = false
 
@@ -11,8 +12,13 @@ name = "anipresence_core"
 crate-type = ["lib", "cdylib"]
 
 [dependencies]
-# Keep dependencies minimal. JNI bindings will be added to the Android-facing
-# layer when the bridge is implemented (see docs/jni.md).
+# Keep dependencies minimal. The core is platform-agnostic and has no
+# dependencies of its own.
+
+[target.'cfg(target_os = "android")'.dependencies]
+# JNI bindings are compiled only for Android; the core stays free of JNI
+# types on the host so `cargo test` remains platform-agnostic.
+jni = "0.22.4"
 
 [profile.release]
 lto = "thin"

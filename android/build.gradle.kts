@@ -1,12 +1,9 @@
 // Top-level build file for the AniPresence Android app.
 //
-// AGP 9.x has built-in Kotlin support, so `org.jetbrains.kotlin.android`
-// must NOT be applied here (see:
-// https://developer.android.com/build/migrate-to-built-in-kotlin).
-//
-// Version note: AGP 9.5.x requires Gradle 9.6.0 and JDK 17.
-// Check https://developer.android.com/build/releases/gradle-plugin for the
-// latest stable version before upgrading.
+// AGP 9.x provides built-in Kotlin support, so the Kotlin Android plugin is
+// intentionally not applied. The Compose compiler plugin must match the
+// built-in Kotlin compiler version (2.2.10 for this AGP line).
 plugins {
-    id("com.android.application") version "9.5.3" apply false
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.compose.compiler) apply false
 }
