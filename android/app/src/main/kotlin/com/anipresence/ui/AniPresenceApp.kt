@@ -23,8 +23,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.anipresence.AppContainer
 import com.anipresence.R
-import com.anipresence.core.RustTitleNormalizer
 import com.anipresence.data.UserPreferencesRepository
 import com.anipresence.feature.accounts.AccountProvider
 import com.anipresence.feature.accounts.AccountScreen
@@ -49,10 +49,7 @@ internal enum class AppDestination(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AniPresenceApp(
-    titleNormalizer: RustTitleNormalizer,
-    preferencesRepository: UserPreferencesRepository,
-) {
+internal fun AniPresenceApp(container: AppContainer) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = AppDestination.entries.firstOrNull { destination ->
@@ -90,7 +87,7 @@ internal fun AniPresenceApp(
             composable(AppDestination.Home.route) {
                 val homeViewModel: HomeViewModel = viewModel(
                     factory = remember {
-                        HomeViewModel.factory(titleNormalizer, preferencesRepository)
+                        HomeViewModel.factory(container.titleNormalizer, container.preferences)
                     },
                 )
                 val state by homeViewModel.uiState.collectAsState()
@@ -120,7 +117,7 @@ internal fun AniPresenceApp(
             composable(AppDestination.Settings.route) {
                 val settingsViewModel: SettingsViewModel = viewModel(
                     factory = remember {
-                        SettingsViewModel.factory(preferencesRepository)
+                        SettingsViewModel.factory(container.preferences)
                     },
                 )
                 val state by settingsViewModel.uiState.collectAsState()

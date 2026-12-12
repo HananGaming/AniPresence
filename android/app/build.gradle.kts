@@ -66,6 +66,11 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.datastore.preferences)
+    implementation(libs.gson) {
+        // Annotation-only dependency; not needed at compile or runtime.
+        exclude(group = "com.google.errorprone", module = "error_prone_annotations")
+    }
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.navigation.compose)
 
