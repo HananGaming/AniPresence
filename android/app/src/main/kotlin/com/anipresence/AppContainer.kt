@@ -13,6 +13,8 @@ import com.anipresence.data.correction.CorrectionStore
 import com.anipresence.data.mal.MalClient
 import com.anipresence.data.net.HttpJsonClient
 import com.anipresence.playback.PlaybackRepository
+import com.anipresence.presence.DiscordIpcClient
+import com.anipresence.presence.PresenceManager
 import com.anipresence.sync.PendingUpdateStore
 import com.anipresence.sync.SyncCoordinator
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +55,16 @@ class AppContainer(context: Context) {
         PlaybackRepository(rustCore, applicationScope, correctionStore, preferences)
 
     val pendingUpdateStore: PendingUpdateStore = PendingUpdateStore(appContext)
+
+    val discordIpcClient: DiscordIpcClient = DiscordIpcClient()
+
+    val presenceManager: PresenceManager = PresenceManager(
+        playbackRepository = playbackRepository,
+        preferences = preferences,
+        discord = discordIpcClient,
+        core = rustCore,
+        scope = applicationScope,
+    )
 
     val syncCoordinator: SyncCoordinator = SyncCoordinator(
         queue = pendingUpdateStore,

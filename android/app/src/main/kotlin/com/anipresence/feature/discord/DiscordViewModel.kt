@@ -10,6 +10,7 @@ import com.anipresence.data.UserPreferencesRepository
 import com.anipresence.playback.DetectedMedia
 import com.anipresence.playback.MediaKind
 import com.anipresence.playback.PlaybackRepository
+import com.anipresence.presence.DiscordIpcClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +24,17 @@ data class DiscordUiState(
     val preview: PresenceInfo? = null,
     val previewFailed: Boolean = false,
     val previewDisabled: Boolean = false,
+    val appId: String = "",
+    val socketPath: String = "",
+    val connection: DiscordIpcClient.State = DiscordIpcClient.State.Disconnected,
+    val configMessage: DiscordConfigMessage? = null,
 )
+
+/** Connection feedback that the screen maps to string resources. */
+enum class DiscordConfigMessage {
+    MissingConfig,
+    NativeUnavailable,
+}
 
 /**
  * Produces a live preview of the presence AniPresence would publish.
@@ -34,6 +45,7 @@ data class DiscordUiState(
 class DiscordViewModel(
     private val preferences: UserPreferencesRepository,
     private val core: RustCore,
+    private val discord: DiscordIpcClient,
     playbackRepository: PlaybackRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DiscordUiState())
@@ -55,6 +67,56 @@ class DiscordViewModel(
         viewModelScope.launch {
             playbackRepository.current.collect { media -> updatePreview(media) }
         }
+        viewModelScope.launch {
+            preferences.discordApplicationId.collect { value ->
+                _uiState.update { it.copy(appId = value) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.discordSocketPath.collect { value ->
+                _uiState.update { it.copy(socketPath = value) }
+            }
+        }
+        viewModelScope.launch {
+            discord.state.collect { connection ->
+                _uiState.update { it.copy(connection = connection) }
+            }
+        }
+    }
+
+    fun onAppIdChange(value: String) {
+        _uiState.update { it.copy(appId = value, configMessage = null) }
+    }
+
+    fun onSocketPathChange(value: String) {
+        _uiState.update { it.copy(socketPath = value, configMessage = null) }
+    }
+
+    fun connect() {
+        viewModelScope.launch {
+            val appId = _uiState.value.appId.trim()
+            val socketPath = _uiState.value.socketPath.trim()
+            if (appId.isBlank() || socketPath.isBlank()) {
+                _uiState.update { it.copy(configMessage = DiscordConfigMessage.MissingConfig) }
+                return@launch
+            }
+            preferences.setDiscordApplicationId(appId)
+            preferences.setDiscordSocketPath(socketPath)
+            when (val handshake = core.discordHandshake(appId)) {
+                is NativeResult.Success -> {
+                    _uiState.update { it.copy(configMessage = null) }
+                    discord.connect(socketPath, handshake.value)
+                }
+
+                else -> _uiState.update {
+                    it.copy(configMessage = DiscordConfigMessage.NativeUnavailable)
+                }
+            }
+        }
+    }
+
+    fun disconnect() {
+        discord.disconnect()
     }
 
     private var lastDetected: DetectedMedia? = null
@@ -127,6 +189,7 @@ class DiscordViewModel(
         fun factory(
             preferences: UserPreferencesRepository,
             core: RustCore,
+            discord: DiscordIpcClient,
             playbackRepository: PlaybackRepository,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -134,7 +197,7 @@ class DiscordViewModel(
                     "Unknown ViewModel class: ${modelClass.name}"
                 }
                 @Suppress("UNCHECKED_CAST")
-                return DiscordViewModel(preferences, core, playbackRepository) as T
+                return DiscordViewModel(preferences, core, discord, playbackRepository) as T
             }
         }
     }

@@ -80,6 +80,25 @@ object AniPresenceNative : NativeTitleBridge, NativeCoreBridge {
         null
     }
 
+    override fun discordHandshake(clientId: String): String? =
+        if (libraryLoaded) nativeDiscordHandshake(clientId) else null
+
+    override fun discordSetActivity(
+        details: String,
+        state: String,
+        largeText: String,
+        startTimestamp: Long,
+        pid: Int,
+        nonce: String,
+    ): String? = if (libraryLoaded) {
+        nativeDiscordSetActivity(details, state, largeText, startTimestamp, pid, nonce)
+    } else {
+        null
+    }
+
+    override fun discordClearActivity(pid: Int, nonce: String): String? =
+        if (libraryLoaded) nativeDiscordClearActivity(pid, nonce) else null
+
     // Instance methods of this object: the JNI implementation receives a
     // jobject (the singleton) as its second argument, not a jclass.
     private external fun nativeNormalizeTitle(input: String): String
@@ -110,4 +129,17 @@ object AniPresenceNative : NativeTitleBridge, NativeCoreBridge {
         paused: Boolean,
         startedAt: Long,
     ): String
+
+    private external fun nativeDiscordHandshake(clientId: String): String
+
+    private external fun nativeDiscordSetActivity(
+        details: String,
+        state: String,
+        largeText: String,
+        startTimestamp: Long,
+        pid: Int,
+        nonce: String,
+    ): String
+
+    private external fun nativeDiscordClearActivity(pid: Int, nonce: String): String
 }

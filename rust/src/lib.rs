@@ -12,6 +12,7 @@
 #[cfg(target_os = "android")]
 mod jni_bridge;
 
+pub mod discord;
 pub mod matching;
 pub mod media;
 pub mod presence;

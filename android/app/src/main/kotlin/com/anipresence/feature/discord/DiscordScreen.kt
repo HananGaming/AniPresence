@@ -2,9 +2,15 @@ package com.anipresence.feature.discord
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anipresence.AppContainer
 import com.anipresence.R
+import com.anipresence.presence.DiscordIpcClient
 import com.anipresence.ui.components.Panel
 import com.anipresence.ui.components.ScreenColumn
 import com.anipresence.ui.components.ScreenHeading
@@ -30,6 +37,7 @@ internal fun DiscordRoute(container: AppContainer) {
             DiscordViewModel.factory(
                 preferences = container.preferences,
                 core = container.rustCore,
+                discord = container.discordIpcClient,
                 playbackRepository = container.playbackRepository,
             )
         },
@@ -39,6 +47,10 @@ internal fun DiscordRoute(container: AppContainer) {
         state = state,
         onPresenceEnabledChange = viewModel::onPresenceEnabledChange,
         onMusicEnabledChange = viewModel::onMusicEnabledChange,
+        onAppIdChange = viewModel::onAppIdChange,
+        onSocketPathChange = viewModel::onSocketPathChange,
+        onConnect = viewModel::connect,
+        onDisconnect = viewModel::disconnect,
     )
 }
 
@@ -47,6 +59,10 @@ internal fun DiscordScreen(
     state: DiscordUiState,
     onPresenceEnabledChange: (Boolean) -> Unit,
     onMusicEnabledChange: (Boolean) -> Unit,
+    onAppIdChange: (String) -> Unit,
+    onSocketPathChange: (String) -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
 ) {
     ScreenColumn {
         ScreenHeading(
@@ -72,6 +88,79 @@ internal fun DiscordScreen(
                 checked = state.musicEnabled,
                 onCheckedChange = onMusicEnabledChange,
             )
+        }
+
+        Panel {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.discord_connection_title),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                StatusBadge(
+                    text = connectionLabel(state.connection),
+                    highlighted = state.connection == DiscordIpcClient.State.Ready,
+                )
+            }
+            OutlinedTextField(
+                value = state.appId,
+                onValueChange = onAppIdChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(text = stringResource(R.string.discord_app_id_label)) },
+            )
+            OutlinedTextField(
+                value = state.socketPath,
+                onValueChange = onSocketPathChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(text = stringResource(R.string.discord_socket_label)) },
+            )
+            Text(
+                text = stringResource(R.string.discord_socket_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onConnect,
+                    enabled = state.connection == DiscordIpcClient.State.Disconnected ||
+                        state.connection is DiscordIpcClient.State.Failed,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(text = stringResource(R.string.discord_connect_action))
+                }
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    enabled = state.connection != DiscordIpcClient.State.Disconnected,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(text = stringResource(R.string.discord_disconnect_action))
+                }
+            }
+            (state.connection as? DiscordIpcClient.State.Failed)?.let { failed ->
+                Text(
+                    text = failed.reason,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            state.configMessage?.let { message ->
+                Text(
+                    text = stringResource(
+                        when (message) {
+                            DiscordConfigMessage.MissingConfig ->
+                                R.string.discord_connection_missing_config
+
+                            DiscordConfigMessage.NativeUnavailable ->
+                                R.string.discord_connection_native_unavailable
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
 
         Panel {
@@ -138,6 +227,16 @@ internal fun DiscordScreen(
         }
     }
 }
+
+@Composable
+private fun connectionLabel(connection: DiscordIpcClient.State): String = stringResource(
+    when (connection) {
+        DiscordIpcClient.State.Disconnected -> R.string.discord_connection_disconnected
+        DiscordIpcClient.State.Connecting -> R.string.discord_connection_connecting
+        DiscordIpcClient.State.Ready -> R.string.discord_connection_ready
+        is DiscordIpcClient.State.Failed -> R.string.discord_connection_failed
+    },
+)
 
 @Composable
 private fun PresenceCard(

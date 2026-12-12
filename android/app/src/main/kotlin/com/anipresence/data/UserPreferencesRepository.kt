@@ -95,6 +95,12 @@ class UserPreferencesRepository(context: Context) {
 
     suspend fun setDiscordSocketPath(value: String) = setString(DISCORD_SOCKET_PATH, value.trim())
 
+    /** Public Discord application ID used for the IPC handshake. */
+    val discordApplicationId: Flow<String> = stringPreference(DISCORD_APPLICATION_ID)
+
+    suspend fun setDiscordApplicationId(value: String) =
+        setString(DISCORD_APPLICATION_ID, value.trim())
+
     private companion object {
         val SHOW_NORMALIZATION_PANEL = booleanPreferencesKey("show_normalization_panel")
         val ANILIST_CLIENT_ID = stringPreferencesKey("anilist_client_id")
@@ -105,5 +111,6 @@ class UserPreferencesRepository(context: Context) {
         val DISCORD_PRESENCE_ENABLED = booleanPreferencesKey("discord_presence_enabled")
         val MUSIC_PRESENCE_ENABLED = booleanPreferencesKey("music_presence_enabled")
         val DISCORD_SOCKET_PATH = stringPreferencesKey("discord_socket_path")
+        val DISCORD_APPLICATION_ID = stringPreferencesKey("discord_application_id")
     }
 }

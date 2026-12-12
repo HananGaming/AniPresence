@@ -186,6 +186,63 @@ fn optional(value: &str) -> Option<&str> {
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_anipresence_core_AniPresenceNative_nativeDiscordHandshake<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _this: JObject<'caller>,
+    client_id: JString<'caller>,
+) -> JString<'caller> {
+    let outcome = unowned_env.with_env(|env| -> Result<_, jni::errors::Error> {
+        let client_id = client_id.try_to_string(env)?;
+        JString::from_str(env, &crate::discord::handshake_payload(&client_id))
+    });
+    outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_anipresence_core_AniPresenceNative_nativeDiscordSetActivity<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _this: JObject<'caller>,
+    details: JString<'caller>,
+    state: JString<'caller>,
+    large_text: JString<'caller>,
+    start_timestamp: jlong,
+    pid: jint,
+    nonce: JString<'caller>,
+) -> JString<'caller> {
+    let outcome = unowned_env.with_env(|env| -> Result<_, jni::errors::Error> {
+        let activity = crate::discord::DiscordActivity {
+            details: details.try_to_string(env)?,
+            state: Some(state.try_to_string(env)?).filter(|value| !value.is_empty()),
+            large_text: Some(large_text.try_to_string(env)?).filter(|value| !value.is_empty()),
+            start_timestamp: (start_timestamp > 0).then_some(start_timestamp),
+        };
+        let nonce = nonce.try_to_string(env)?;
+        JString::from_str(
+            env,
+            &crate::discord::set_activity_payload(&activity, pid.max(0) as u32, &nonce),
+        )
+    });
+    outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_anipresence_core_AniPresenceNative_nativeDiscordClearActivity<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _this: JObject<'caller>,
+    pid: jint,
+    nonce: JString<'caller>,
+) -> JString<'caller> {
+    let outcome = unowned_env.with_env(|env| -> Result<_, jni::errors::Error> {
+        let nonce = nonce.try_to_string(env)?;
+        JString::from_str(
+            env,
+            &crate::discord::clear_activity_payload(pid.max(0) as u32, &nonce),
+        )
+    });
+    outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 fn encode_presence(presence: &crate::presence::Presence) -> String {
     join_fields(&[
         presence.details.clone(),

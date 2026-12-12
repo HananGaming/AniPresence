@@ -105,6 +105,9 @@ fields mean "unknown". Kotlin parses them in `NativeWire`.
 | `nativeDecideProgress(progress, total, status, detected, autoComplete)` | `action` (`none`/`update`), `episode`, `status` |
 | `nativeAnimePresence(title, episode, total, paused, startedAt)` | `details`, `state`, `largeText`, `startTimestamp` |
 | `nativeMusicPresence(track, artist, paused, startedAt)` | `details`, `state`, `largeText`, `startTimestamp` |
+| `nativeDiscordHandshake(clientId)` | JSON payload (not field-separated) |
+| `nativeDiscordSetActivity(details, state, largeText, startTimestamp, pid, nonce)` | JSON payload |
+| `nativeDiscordClearActivity(pid, nonce)` | JSON payload |
 
 Sentinels: `episode = -1`, `total = -1`, `startedAt = -1` mean unknown.
 `progress = -1` means the entry has no provider-side progress yet. Callers

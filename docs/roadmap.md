@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Status legend: `[x]` done, `[~]` in progress, `[ ]` planned.
+Status legend: `[x]` done, `[~]` partially verified, `[ ]` planned.
 
 ## Environment constraints (this workspace)
 
@@ -27,44 +27,47 @@ Status legend: `[x]` done, `[~]` in progress, `[ ]` planned.
 
 ## M2 - Data layer
 
-- [ ] Keystore-backed encrypted token storage.
-- [ ] HTTP JSON client on `HttpURLConnection` (stdlib only).
-- [ ] AniList GraphQL client and OAuth (implicit grant).
-- [ ] MyAnimeList REST client and OAuth (authorization code + PKCE).
-- [ ] Account and tracking repositories, expiry handling.
+- [x] Keystore-backed encrypted token storage.
+- [x] HTTP JSON client on `HttpURLConnection` (stdlib only).
+- [x] AniList GraphQL client and OAuth (implicit grant).
+- [x] MyAnimeList REST client and OAuth (authorization code + PKCE, refresh).
+- [x] Account and tracking repositories, expiry handling.
 
 ## M3 - Playback detection
 
-- [ ] `NotificationListenerService` + `MediaSessionManager` monitoring.
-- [ ] Rust parsing/matching of detected media.
-- [ ] Persisted current playback with user correction.
-- [ ] YouTube Music track detection.
+- [x] `NotificationListenerService` + `MediaSessionManager` monitoring.
+- [x] Rust parsing/matching of detected media.
+- [x] Current playback state with persisted user corrections.
+- [x] YouTube Music track detection.
 
 ## M4 - Progress sync
 
-- [ ] Durable pending-update queue with dedupe and retry.
-- [ ] Provider push with auth-expiry handling and conflict checks.
-- [ ] Sync status surfaced in the UI.
+- [x] Durable pending-update queue with dedupe and retry classification.
+- [x] Provider push with auth-expiry handling and conflict checks.
+- [x] Sync status surfaced in the UI.
 
 ## M5 - UI
 
-- [ ] Home dashboard with live state.
-- [ ] Activity screen (detected media, correct/match, progress).
-- [ ] Tracking search and anime details.
-- [ ] Account screens (connect, disconnect, status).
-- [ ] Discord screen (presence preview, toggles, connection state).
-- [ ] Settings (detection, sync, presence toggles).
+- [x] Home dashboard with live state.
+- [x] Activity screen (detected media, correct/match, progress).
+- [x] Tracking search and anime details.
+- [x] Account screens (connect, disconnect, status).
+- [x] Discord screen (presence preview, toggles, connection state).
+- [x] Settings (detection, sync, presence, interface toggles).
 
 ## M6 - Presence
 
-- [ ] Presence engine using Rust formatting.
-- [ ] Discord IPC client in Rust (testable against a mock socket), honest
-      Android limitation documented.
-- [ ] YouTube Music presence.
+- [x] Presence engine using Rust formatting.
+- [x] Discord IPC protocol (Rust) and Android local-socket transport, with the
+      stock-Android limitation documented in the UI and docs.
+- [x] YouTube Music presence.
 
 ## M7 - Quality and delivery
 
-- [ ] Unit tests (JVM + Rust), lint, formatting.
-- [ ] README, architecture, JNI and API docs updated.
-- [ ] Development report with verified results and known limitations.
-- [ ] Git commits per milestone.
+- [~] Unit tests: Rust executed (41 passing); Kotlin tests written but blocked
+      locally by the sandbox, executed by CI.
+- [~] Lint / formatting: unavailable locally (no rustfmt/clippy components, no
+      network); CI runs them.
+- [x] README, architecture, JNI and API docs updated.
+- [x] Development report with verified results and known limitations.
+- [x] Git commits per milestone.

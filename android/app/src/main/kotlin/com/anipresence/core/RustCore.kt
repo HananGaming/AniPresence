@@ -47,6 +47,19 @@ interface NativeCoreBridge {
         paused: Boolean,
         startedAt: Long,
     ): String?
+
+    fun discordHandshake(clientId: String): String?
+
+    fun discordSetActivity(
+        details: String,
+        state: String,
+        largeText: String,
+        startTimestamp: Long,
+        pid: Int,
+        nonce: String,
+    ): String?
+
+    fun discordClearActivity(pid: Int, nonce: String): String?
 }
 
 /**
@@ -124,6 +137,32 @@ class RustCore(
                 startedAt = startedAt ?: -1L,
             ) ?: return@call null,
         )
+    }
+
+    suspend fun discordHandshake(clientId: String): NativeResult<String> = call {
+        bridge.discordHandshake(clientId)
+    }
+
+    suspend fun discordSetActivity(
+        details: String,
+        state: String? = null,
+        largeText: String? = null,
+        startTimestamp: Long? = null,
+        pid: Int,
+        nonce: String,
+    ): NativeResult<String> = call {
+        bridge.discordSetActivity(
+            details = details,
+            state = state.orEmpty(),
+            largeText = largeText.orEmpty(),
+            startTimestamp = startTimestamp ?: -1L,
+            pid = pid,
+            nonce = nonce,
+        )
+    }
+
+    suspend fun discordClearActivity(pid: Int, nonce: String): NativeResult<String> = call {
+        bridge.discordClearActivity(pid, nonce)
     }
 
     private suspend fun <T> call(block: () -> T?): NativeResult<T> = withContext(dispatcher) {
