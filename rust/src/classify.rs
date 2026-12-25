@@ -105,8 +105,8 @@ pub fn classify_media(hints: &MediaHints) -> MediaKind {
         return MediaKind::MusicAudio;
     }
     if VIDEO_PACKAGES.contains(&pkg) {
-        let episodic = parse_episode(&hints.display_title).is_some()
-            || parse_episode(&hints.title).is_some();
+        let episodic =
+            parse_episode(&hints.display_title).is_some() || parse_episode(&hints.title).is_some();
         return if episodic {
             MediaKind::AnimeVideo
         } else {
@@ -204,6 +204,9 @@ mod tests {
 
     #[test]
     fn empty_session_is_unknown() {
-        assert_eq!(classify_media(&hints("com.example.player")), MediaKind::Unknown);
+        assert_eq!(
+            classify_media(&hints("com.example.player")),
+            MediaKind::Unknown
+        );
     }
 }

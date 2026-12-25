@@ -40,7 +40,8 @@ fn clean_series(raw: &str) -> String {
     for tag in ["1080p", "720p", "480p", "2160p", "4k"] {
         let lower = ascii_lower(&s);
         if let Some(pos) = lower.rfind(tag) {
-            let before_ok = pos == 0 || !s[..pos].chars().last().is_some_and(|c| c.is_alphanumeric());
+            let before_ok =
+                pos == 0 || !s[..pos].chars().last().is_some_and(|c| c.is_alphanumeric());
             if before_ok {
                 s.truncate(pos);
             }
@@ -57,7 +58,9 @@ fn parse_num_at(lower: &str, mut i: usize) -> Option<(u32, usize)> {
     let start = i;
     let mut value: u32 = 0;
     while i < bytes.len() && bytes[i].is_ascii_digit() {
-        value = value.saturating_mul(10).saturating_add(u32::from(bytes[i] - b'0'));
+        value = value
+            .saturating_mul(10)
+            .saturating_add(u32::from(bytes[i] - b'0'));
         i += 1;
     }
     if i == start || i - start > 4 {
@@ -103,13 +106,10 @@ fn parse_marker_episode(raw: &str, lower: &str) -> Option<EpisodeParse> {
         let mut search_from = 0;
         while let Some(rel) = lower[search_from..].find(marker) {
             let pos = search_from + rel;
-            let before_ok = pos == 0
-                || !lower.as_bytes()[pos - 1].is_ascii_alphanumeric();
+            let before_ok = pos == 0 || !lower.as_bytes()[pos - 1].is_ascii_alphanumeric();
             let mut idx = pos + marker.len();
             // Skip spaces, '#', '.', ':' between marker and number.
-            while idx < lower.len()
-                && matches!(lower.as_bytes()[idx], b' ' | b'#' | b'.' | b':')
-            {
+            while idx < lower.len() && matches!(lower.as_bytes()[idx], b' ' | b'#' | b'.' | b':') {
                 idx += 1;
             }
             if before_ok {

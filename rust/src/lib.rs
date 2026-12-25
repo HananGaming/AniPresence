@@ -55,7 +55,10 @@ mod tests {
 
     #[test]
     fn punctuation_becomes_space() {
-        assert_eq!(normalize_title("Re:Zero - Starting Life"), "re zero starting life");
+        assert_eq!(
+            normalize_title("Re:Zero - Starting Life"),
+            "re zero starting life"
+        );
         assert_eq!(normalize_title("K-On!!"), "k on");
     }
 }

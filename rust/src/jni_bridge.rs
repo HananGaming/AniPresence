@@ -8,9 +8,9 @@
 //! Output fields: kind, series, episode (null if none), details, state,
 //! shouldSync, syncProgress (null if none).
 
-use jni::JNIEnv;
 use jni::objects::{JObject, JString};
 use jni::sys::jstring;
+use jni::JNIEnv;
 
 use crate::classify::{classify_media, source_label, MediaHints};
 use crate::decision::{fraction_watched, should_sync};
@@ -63,10 +63,7 @@ fn analyze_impl(input: &str) -> String {
                 Some(ep) => format!("Episode {ep}"),
                 None => String::new(),
             };
-            (
-                series.clone(),
-                join_non_empty(&[&ep_text, source], " · "),
-            )
+            (series.clone(), join_non_empty(&[&ep_text, source], " · "))
         }
         crate::classify::MediaKind::MusicAudio => (
             hints.title.clone(),
