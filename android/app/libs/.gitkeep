@@ -1,0 +1,4 @@
+# Place discord_partner_sdk.aar here (Discord Developer Portal >
+# Social SDK > Downloads > C++ SDK >= 1.10, file under lib/release/).
+# Without it the app builds with a stub bridge and presence is disabled.
+# Check the SDK licence before committing the .aar itself.

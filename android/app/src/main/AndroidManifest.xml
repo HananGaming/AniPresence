@@ -1,12 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network access for AniList / MyAnimeList sync -->
+    <!-- AniList / MAL sync, presence is local RPC to the Discord app -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!-- Used only to tell the user whether the Discord app is installed
+         (unauthenticated RPC needs it signed in). No broad package query. -->
+    <queries>
+        <package android:name="com.discord" />
+    </queries>
 
     <application
+        android:name=".AniPresenceApp"
         android:label="AniPresence"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- AniList implicit-grant redirect: register exactly this URI
+                 as the redirect URL of your AniList application. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anipresence" android:host="anilist-auth" />
+            </intent-filter>
+            <!-- MAL PKCE redirect: register exactly this URI in the MAL app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anipresence" android:host="mal-auth" />
+            </intent-filter>
+        </activity>
+
+        <!-- Required for MediaSession access. The user grants this in system
+             Settings > Notification access; we process media fields only. -->
+        <service
+            android:name=".detection.MediaNotificationListenerService"
+            android:label="AniPresence media detection"
+            android:description="@string/notification_listener_description"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Hosts the Discord presence callback thread while a session plays. -->
+        <service
+            android:name=".presence.PresenceService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+    </application>
 
 </manifest>

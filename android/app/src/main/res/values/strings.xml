@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_listener_description">Lets AniPresence read the currently playing media session (title, artist, playback state) so it can sync anime progress and publish Discord presence. No notification content is stored or sent anywhere.</string>
+</resources>

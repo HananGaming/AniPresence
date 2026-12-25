@@ -51,12 +51,12 @@ Authorization docs: https://myanimelist.net/apiconfig/references/authorization
 
 ## Discord Rich Presence
 
-Official Rich Presence is documented for the Discord Social SDK and the Embedded App SDK. AniPresence is a playback *detector* on Android, so verify a compliant integration path before implementing:
+Verified path (see `docs/implementation-plan.md` §2): the **Discord Social SDK (C++ standalone) ≥ 1.10**. On Android it can publish Rich Presence **without authentication** via RPC to the installed, signed-in Discord app — `SetApplicationId` + `UpdateRichPresence`, no `Connect()` and no stored Discord token. Authenticated account linking (`discord-APP_ID:/authorize/callback` deep link + PKCE) is an optional later fallback.
 
-- https://discord.com/developers/docs/rich-presence/how-to
+- https://docs.discord.com/developers/discord-social-sdk/core-concepts/mobile
 - https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence
 
-Never use user-token/self-bot automation - it violates Discord's terms and risks accounts.
+Never use user-token/self-bot automation - it violates Discord's terms and risks accounts. Never use the legacy GameSDK (deprecated/unmaintained).
 
 Update presence only on meaningful state changes (debounce), clear it on stop/opt-out, and make the feature opt-in.
 

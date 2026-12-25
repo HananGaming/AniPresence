@@ -23,6 +23,7 @@ AniPresence/
 │   └── src/
 ├── docs/
 │   ├── architecture.md
+│   ├── implementation-plan.md
 │   ├── jni.md
 │   └── api-integration.md
 ├── .github/
@@ -47,15 +48,45 @@ Kotlin owns everything Android-specific (services, permissions, UI, storage). Ru
 - Android SDK with the compile SDK platform and build tools
 - Rust stable toolchain (for the core engine)
 
+## Configuration (local, never commit secrets)
+
+Public client IDs go in `android/gradle.properties` (override locally):
+
+```properties
+discordAppId=123456789012345678   # Discord Developer Portal application ID
+anilistClientId=...               # AniList app, redirect URI: anipresence://anilist-auth
+malClientId=...                   # MAL app, redirect URI: anipresence://mal-auth
+```
+
+Discord presence uses the **Discord Social SDK ≥ 1.10 (C++)** with
+unauthenticated RPC to the installed Discord app. Download the SDK from
+the Developer Portal (enable Social SDK for your app first) and place
+`discord_partner_sdk.aar` (under `lib/release/` in the zip) in
+`android/app/libs/`. Without it the app builds with a stub bridge and
+presence stays disabled. Upload 1024×1024 art assets in the Portal's
+Rich Presence tab for source/provider icons. See
+`docs/implementation-plan.md`.
+
 ## Build
 
 ```bash
 # Rust core
 cd rust && cargo test
 
+# Rust core for Android (optional locally; CI does this) — needs cargo-ndk
+cargo install cargo-ndk
+cd android && gradle :app:buildRustCore
+
 # Android app
 cd android && gradle :app:assembleDebug
 ```
+
+Android usage: grant **Notification access** (Settings → Notification
+access → AniPresence) so the app can read media sessions, connect
+AniList/MAL in-app, then play something — anime syncs progress and
+music shows as a Listening presence when the Discord app is installed
+and signed in with activity sharing enabled.
+
 
 ## Accounts and APIs
 

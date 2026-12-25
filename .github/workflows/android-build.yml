@@ -22,7 +22,7 @@ jobs:
       - name: Format check
         run: cargo fmt --check
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Tests
         run: cargo test
 
@@ -45,6 +45,12 @@ jobs:
           # No Gradle wrapper is committed yet. Once `gradle wrapper` is
           # generated, remove this input and use ./gradlew.
           gradle-version: '9.6.0'
+      - name: Build Rust core for Android (arm64-v8a, x86_64)
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          cd rust && cargo ndk -t arm64-v8a -t x86_64 -o ../android/app/src/main/jniLibs build --release --features jni
       - name: Assemble debug APK
         run: gradle :app:assembleDebug
       - name: Unit tests
