@@ -79,7 +79,7 @@ object Http {
     }
 
     /** Wrap transport errors so callers can treat them uniformly as retryable. */
-    fun guardIo(what: String, block: () -> String): String = try {
+    fun <T> guardIo(what: String, block: () -> T): T = try {
         block()
     } catch (e: IOException) {
         throw ProviderException("$what network error: ${e.message}", -1, retryable = true)

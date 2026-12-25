@@ -25,7 +25,8 @@ pub fn should_sync(
     if episode == 0 || episode <= current_remote_progress {
         return false; // never downgrade / never re-send the same progress
     }
-    if !user_confirmed && !(confidence >= 0.8) {
+    let confidence_ok = confidence >= 0.8;
+    if !user_confirmed && !confidence_ok {
         return false; // low-confidence auto-match: presence only, no writes
     }
     fraction.is_finite() && fraction >= 0.8
