@@ -20,8 +20,8 @@ android {
         applicationId = "com.anipresence"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         // Public identifiers only (no secrets in the APK):
         // AniList uses the implicit grant, MAL a PKCE public client, and

@@ -16,8 +16,10 @@
     <application
         android:name=".AniPresenceApp"
         android:label="AniPresence"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.AniPresence">
 
         <activity
             android:name=".MainActivity"

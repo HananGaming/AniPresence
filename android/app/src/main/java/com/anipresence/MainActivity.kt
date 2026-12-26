@@ -4,18 +4,30 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.anipresence.core.Analysis
 import com.anipresence.core.Analyzer
+import com.anipresence.core.MediaKind
+import com.anipresence.core.PlaybackEvent
 import com.anipresence.data.SettingsStore
 import com.anipresence.detection.PlaybackRepository
 import com.anipresence.presence.DiscordNative
@@ -23,26 +35,56 @@ import com.anipresence.sync.AniListClient
 import com.anipresence.sync.MalClient
 import com.anipresence.sync.MalPkce
 import com.anipresence.sync.TokenVault
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
  * Single-activity UI (framework views — no Compose dependency in this
- * build). Handles onboarding (notification access), provider linking
- * (AniList implicit / MAL PKCE deep-link returns), and feature toggles.
+ * build). Dark, logo-derived theme: header with the AniPresence mark and
+ * a live indicator, a Discord presence preview (Discord itself can only
+ * show one activity — the currently playing item), a "Now watching" list
+ * with *every* active media session, plus presence/sync settings and
+ * provider linking (AniList implicit / MAL PKCE deep-link returns).
  */
 class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var settings: SettingsStore
     private lateinit var vault: TokenVault
 
-    private lateinit var tvDetection: TextView
-    private lateinit var tvPresence: TextView
-    private lateinit var tvAccounts: TextView
-    private lateinit var tvNowPlaying: TextView
+    // Containers rebuilt/populated by refresh passes.
+    private lateinit var headerLive: TextView
+    private lateinit var accessCard: LinearLayout
+    private lateinit var presenceCard: LinearLayout
+    private lateinit var nowTitle: TextView
+    private lateinit var nowList: LinearLayout
+    private val discordValueViews = HashMap<String, TextView>()
+    private val accountValueViews = HashMap<String, TextView>()
 
-    private val playbackListener: (com.anipresence.core.PlaybackEvent?) -> Unit = {
-        runOnUiThread { refresh() }
+    /** Live-updating bits (progress bars / clocks), keyed by session. */
+    private data class DynRef(
+        val event: PlaybackEvent,
+        val bar: ProgressBar?,
+        val timeText: TextView?,
+    )
+    private val dynRefs = HashMap<String, DynRef>()
+    private var previewRef: DynRef? = null
+    private var previewTimer: TextView? = null
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            tickDynamic()
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
+
+    private val snapshotListener: (List<PlaybackEvent>) -> Unit = { events ->
+        runOnUiThread {
+            rebuildNowList(events)
+            rebuildPresencePreview(events)
+            refreshHeader(events)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,12 +99,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        PlaybackRepository.addListener(playbackListener)
-        refresh()
+        PlaybackRepository.addSnapshotListener(snapshotListener)
+        refreshAll()
+        mainHandler.removeCallbacks(ticker)
+        mainHandler.post(ticker)
     }
 
     override fun onPause() {
-        PlaybackRepository.removeListener(playbackListener)
+        PlaybackRepository.removeSnapshotListener(snapshotListener)
+        mainHandler.removeCallbacks(ticker)
         super.onPause()
     }
 
@@ -77,148 +122,733 @@ class MainActivity : Activity() {
         handleDeepLink(intent)
     }
 
-    // ---- UI ---------------------------------------------------------------
+    // ---- Styling helpers ----------------------------------------------------
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).roundToInt()
+
+    private fun color(resId: Int): Int = ContextCompat.getColor(this, resId)
+
+    private fun roundRect(fill: Int, stroke: Int? = null, radiusDp: Int = 20): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(fill)
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
+
+    private fun text(
+        value: String,
+        sizeSp: Float,
+        colorRes: Int = R.color.ap_text_primary,
+        bold: Boolean = false,
+    ): TextView = TextView(this).apply {
+        text = value
+        textSize = sizeSp
+        setTextColor(color(colorRes))
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private fun sectionLabel(value: String): TextView = TextView(this).apply {
+        text = value
+        textSize = 12f
+        typeface = Typeface.DEFAULT_BOLD
+        setLetterSpacing(0.14f)
+        setTextColor(color(R.color.ap_violet_light))
+        setPadding(0, dp(20), 0, dp(10))
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundRect(color(R.color.ap_card), color(R.color.ap_card_stroke))
+        setPadding(dp(18), dp(16), dp(18), dp(16))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(14) }
+    }
+
+    private fun pill(value: String, textColor: Int, bgColor: Int): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            background = roundRect(bgColor, radiusDp = 999)
+            setPadding(dp(10), dp(4), dp(10), dp(5))
+        }
+
+    private fun primaryButton(value: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = value
+            isAllCaps = false
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(color(R.color.ap_text_primary))
+            background = roundRect(color(R.color.ap_violet), radiusDp = 14)
+            setPadding(0, dp(6), 0, dp(6))
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+        }
+
+    private fun connectButton(value: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = value
+            isAllCaps = false
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(color(R.color.ap_text_primary))
+            background = roundRect(color(R.color.ap_violet), radiusDp = 10)
+            setPadding(dp(16), dp(2), dp(16), dp(2))
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+
+    private fun statusDot(colorRes: Int): TextView = TextView(this).apply {
+        text = "●"
+        textSize = 10f
+        setTextColor(color(colorRes))
+        setPadding(0, 0, dp(8), 0)
+    }
+
+    private fun switchRow(
+        label: String,
+        get: () -> Boolean,
+        onChanged: (Boolean) -> Unit,
+    ): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val tv = text(label, 15f)
+        tv.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        val sw = Switch(this).apply {
+            isChecked = get()
+            setOnCheckedChangeListener { _, v -> onChanged(v) }
+        }
+        row.addView(tv)
+        row.addView(sw)
+        return row
+    }
+
+    /** Label (muted, left) + value (right, coloured later) status row. */
+    private fun statusRow(key: String, store: MutableMap<String, TextView>, label: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        val labelView = text(label, 14f, R.color.ap_text_secondary)
+        labelView.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        val valueView = text("…", 14f, bold = true).apply { gravity = Gravity.END }
+        store[key] = valueView
+        row.addView(labelView)
+        row.addView(valueView)
+        return row
+    }
+
+    // ---- Layout ---------------------------------------------------------------
 
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 48)
+            setBackgroundColor(color(R.color.ap_bg))
+            setPadding(dp(20), dp(28), dp(20), dp(32))
         }
-        fun title(text: String) = TextView(this).apply {
-            this.text = text
-            textSize = 26f
-            setPadding(0, 0, 0, 16)
-        }
-        fun label(): TextView = TextView(this).apply {
-            textSize = 15f
-            setPadding(0, 8, 0, 8)
-        }
-        fun button(text: String, onClick: () -> Unit) = Button(this).apply {
-            this.text = text
-            setOnClickListener { onClick() }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, 12, 0, 12) }
-        }
-        fun check(text: String, get: () -> Boolean, set: (Boolean) -> Unit) =
-            CheckBox(this).apply {
-                this.text = text
-                isChecked = get()
-                setOnCheckedChangeListener { _, v -> set(v) }
-            }
 
-        tvDetection = label()
-        tvPresence = label()
-        tvAccounts = label()
-        tvNowPlaying = label().apply { textSize = 16f }
+        // Header: logo, wordmark, live indicator.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_logo)
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
+        }
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        titles.addView(text("AniPresence", 26f, bold = true))
+        titles.addView(
+            text("Anime sync + Discord presence", 13f, R.color.ap_text_secondary)
+        )
+        headerLive = pill("IDLE", color(R.color.ap_text_secondary), color(R.color.ap_card))
+        header.addView(logo)
+        header.addView(titles)
+        header.addView(headerLive)
+        root.addView(header)
 
-        root.addView(title("AniPresence"))
-        root.addView(
-            TextView(this).apply {
-                text = "Detects what's playing on this device, syncs anime " +
-                    "progress to AniList / MyAnimeList, and publishes Discord " +
-                    "presence (Watching anime, Listening to music)."
-                textSize = 14f
+        root.addView(text(
+            "Detects what's playing across your apps, syncs anime progress " +
+                "to AniList / MyAnimeList, and publishes it on Discord.",
+            14f, R.color.ap_text_secondary,
+        ).apply { setPadding(0, dp(16), 0, 0) })
+
+        // Notification-access status / CTA.
+        root.addView(sectionLabel("ACCESS"))
+        accessCard = card()
+        root.addView(accessCard)
+
+        // Discord presence preview.
+        root.addView(sectionLabel("LIVE PRESENCE"))
+        presenceCard = card()
+        root.addView(presenceCard)
+
+        // Every active session.
+        nowTitle = sectionLabel("NOW WATCHING")
+        root.addView(nowTitle)
+        nowList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(nowList)
+
+        // Discord settings + diagnostics.
+        root.addView(sectionLabel("DISCORD"))
+        val discordCard = card()
+        discordCard.addView(statusRow("installed", discordValueViews, "Discord app installed"))
+        discordCard.addView(statusRow("sdk", discordValueViews, "Social SDK bundled"))
+        discordCard.addView(statusRow("appid", discordValueViews, "App ID configured"))
+        discordCard.addView(statusRow("bridge", discordValueViews, "Native bridge")
+        )
+        discordCard.addView(switchRow("Publish presence", { settings.presenceEnabled }) { v ->
+            settings.presenceEnabled = v
+            rebuildPresencePreview(PlaybackRepository.activeEvents())
+        })
+        discordCard.addView(switchRow("Music presence (Listening)", { settings.musicPresenceEnabled }) { v ->
+            settings.musicPresenceEnabled = v
+            rebuildPresencePreview(PlaybackRepository.activeEvents())
+        })
+        discordCard.addView(
+            switchRow("Generic video presence (Watching)", { settings.genericVideoPresenceEnabled }) { v ->
+                settings.genericVideoPresenceEnabled = v
+                rebuildPresencePreview(PlaybackRepository.activeEvents())
             }
         )
-        root.addView(button("Grant notification access (required)") {
-            startActivity(
-                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            )
-        })
-        root.addView(tvDetection)
-        root.addView(TextView(this).apply { text = "Now playing"; textSize = 18f })
-        root.addView(tvNowPlaying)
+        root.addView(discordCard)
 
-        root.addView(TextView(this).apply {
-            text = "Discord presence"; textSize = 18f
-            setPadding(0, 32, 0, 8)
-        })
-        root.addView(tvPresence)
-        root.addView(check("Publish Discord presence", { settings.presenceEnabled }) {
-            settings.presenceEnabled = it
-            refresh()
-        })
-        root.addView(check("Music presence (Listening)", { settings.musicPresenceEnabled }) {
-            settings.musicPresenceEnabled = it
-        })
-        root.addView(check("Generic video presence (Watching)", { settings.genericVideoPresenceEnabled }) {
-            settings.genericVideoPresenceEnabled = it
-        })
+        // List sync.
+        root.addView(sectionLabel("LIST SYNC"))
+        val syncCard = card()
+        val anilistRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val anilistLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        anilistLabels.addView(text("AniList", 15f, bold = true))
+        val anilistValue = text("…", 13f, R.color.ap_text_secondary)
+        accountValueViews["anilist"] = anilistValue
+        anilistLabels.addView(anilistValue)
+        anilistRow.addView(anilistLabels)
+        anilistRow.addView(connectButton("Connect") { connectAniList() })
+        syncCard.addView(anilistRow)
 
-        root.addView(TextView(this).apply {
-            text = "List sync"; textSize = 18f
-            setPadding(0, 32, 0, 8)
+        val malRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val malLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        malLabels.addView(text("MyAnimeList", 15f, bold = true))
+        val malValue = text("…", 13f, R.color.ap_text_secondary)
+        accountValueViews["mal"] = malValue
+        malLabels.addView(malValue)
+        malRow.addView(malLabels)
+        malRow.addView(connectButton("Connect") { connectMal() })
+        syncCard.addView(malRow)
+
+        syncCard.addView(switchRow("Sync anime progress", { settings.syncEnabled }) { v ->
+            settings.syncEnabled = v
         })
-        root.addView(tvAccounts)
-        root.addView(check("Sync anime progress", { settings.syncEnabled }) {
-            settings.syncEnabled = it
+        syncCard.addView(text(
+            "Setup: set anilistClientId / malClientId in android/gradle.properties and " +
+                "register anipresence://anilist-auth and anipresence://mal-auth as the " +
+                "redirect URIs in each provider's app settings. Progress syncs at " +
+                "≥80% watched and never downgrades.",
+            12f, R.color.ap_text_muted,
+        ).apply { setPadding(0, dp(10), 0, 0) })
+        root.addView(syncCard)
+
+        root.addView(text(
+            "AniPresence v${BuildConfig.VERSION_NAME} · Presence via the official " +
+                "Discord Social SDK (unauthenticated RPC to the Discord app).",
+            11f, R.color.ap_text_muted,
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
         })
-        root.addView(button("Connect AniList") { connectAniList() })
-        root.addView(button("Connect MyAnimeList") { connectMal() })
-        root.addView(
-            TextView(this).apply {
-                text = "Setup: put client IDs in android/gradle.properties " +
-                    "(anilistClientId, malClientId, discordAppId) and register " +
-                    "redirect URIs anipresence://anilist-auth and " +
-                    "anipresence://mal-auth in each provider's app settings."
-                textSize = 13f
-            }
-        )
 
         val scroll = ScrollView(this)
+        scroll.setBackgroundColor(color(R.color.ap_bg))
         scroll.addView(root)
         return scroll
     }
 
-    private fun refresh() {
-        if (!::tvDetection.isInitialized) return
-        val granted = isNotificationAccessGranted()
-        tvDetection.text = if (granted) {
-            "Notification access: granted ✓"
+    // ---- Refresh passes -------------------------------------------------------
+
+    private fun refreshAll() {
+        if (!::accessCard.isInitialized) return
+        val events = PlaybackRepository.activeEvents()
+        refreshHeader(events)
+        rebuildAccessCard()
+        rebuildPresencePreview(events)
+        rebuildNowList(events)
+        refreshStatusRows()
+    }
+
+    private fun refreshHeader(events: List<PlaybackEvent>) {
+        if (!::headerLive.isInitialized) return
+        val anyPlaying = events.any { it.isPlaying }
+        headerLive.text = if (anyPlaying) "● LIVE" else "IDLE"
+        headerLive.setTextColor(
+            color(if (anyPlaying) R.color.ap_live_green else R.color.ap_text_muted)
+        )
+    }
+
+    private fun rebuildAccessCard() {
+        accessCard.removeAllViews()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (isNotificationAccessGranted()) {
+            row.addView(statusDot(R.color.ap_live_green))
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(text("Detection on", 15f, bold = true))
+            col.addView(text("Reading media sessions from your apps", 13f, R.color.ap_text_secondary))
+            row.addView(col)
+            accessCard.addView(row)
         } else {
-            "Notification access: not granted — media detection is off."
-        }
-
-        val ev = PlaybackRepository.current
-        tvNowPlaying.text = if (ev == null) {
-            "Nothing detected. Play music/a video, then check you granted access."
-        } else {
-            val a = Analyzer.analyze(ev)
-            buildString {
-                appendLine("${ev.title.ifBlank { ev.displayTitle }}  (${ev.packageName})")
-                appendLine("Kind: ${a.kind.wire} · State: ${ev.state} · Series: ${a.series}")
-                if (a.episode != null) appendLine("Episode: ${a.episode}")
-                if (ev.artist.isNotBlank()) appendLine("Artist: ${ev.artist}")
-            }
-        }
-
-        val discordInstalled = try {
-            @Suppress("DEPRECATION")
-            packageManager.getPackageInfo("com.discord", 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
-        tvPresence.text = buildString {
-            appendLine("Discord app installed: ${if (discordInstalled) "yes" else "no (needed for presence)"}")
-            appendLine("SDK bundled: ${if (BuildConfig.HAS_DISCORD_SDK) "yes" else "no — add discord_partner_sdk.aar"}")
-            appendLine("App ID configured: ${if (BuildConfig.DISCORD_APP_ID != 0L) "yes" else "no"}")
-            appendLine("Native bridge loads: ${if (DiscordNative.libraryLoaded) "yes" else "no"}")
-        }
-
-        tvAccounts.text = buildString {
-            appendLine("AniList: ${accountState("anilist", TokenVault.ANILIST_TOKEN, BuildConfig.ANILIST_CLIENT_ID)}")
-            appendLine("MAL: ${accountState("mal", TokenVault.MAL_ACCESS_TOKEN, BuildConfig.MAL_CLIENT_ID)}")
+            row.addView(statusDot(R.color.ap_warn))
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(text("Notification access needed", 15f, bold = true))
+            col.addView(
+                text(
+                    "AniPresence can only see what's playing if you grant " +
+                        "Notification access. Only media fields are read.",
+                    13f, R.color.ap_text_secondary,
+                )
+            )
+            row.addView(col)
+            accessCard.addView(row)
+            accessCard.addView(primaryButton("Grant notification access") {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            })
         }
     }
 
-    private fun accountState(provider: String, tokenKey: String, clientId: String): String {
-        if (clientId.isBlank()) return "client ID not set"
-        if (vault.get(tokenKey) != null) return "connected ✓"
-        if (settings.needsReauth(provider)) return "expired — tap Connect to re-link"
-        return "not connected"
+    // ---- "Now watching" list ----------------------------------------------------
+
+    private fun rebuildNowList(events: List<PlaybackEvent>) {
+        if (!::nowList.isInitialized) return
+        nowList.removeAllViews()
+        dynRefs.clear()
+        val count = events.size
+        nowTitle.text = if (count == 1) "NOW WATCHING — 1 ACTIVE" else "NOW WATCHING — $count ACTIVE"
+
+        if (events.isEmpty()) {
+            val empty = card()
+            empty.addView(text("Nothing playing right now", 15f, bold = true))
+            empty.addView(text(
+                if (isNotificationAccessGranted()) {
+                    "Play an episode or a track in any app and it will show up here automatically."
+                } else {
+                    "Grant notification access above, then play something — it will appear here."
+                },
+                13f, R.color.ap_text_secondary,
+            ).apply { setPadding(0, dp(6), 0, 0) })
+            nowList.addView(empty)
+            return
+        }
+        events.forEach { event -> nowList.addView(sessionCard(event)) }
+    }
+
+    private fun sessionCard(event: PlaybackEvent): View {
+        val analysis = Analyzer.analyze(event)
+        val card = card()
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        // State badge: ▶ playing, ❚❚ paused, … buffering.
+        val badgeGlyph = when (event.state) {
+            "playing" -> "▶"
+            "paused" -> "❚❚"
+            "buffering" -> "…"
+            else -> "■"
+        }
+        val badge = TextView(this).apply {
+            text = badgeGlyph
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(color(R.color.ap_text_primary))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color(R.color.ap_violet))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+        }
+        row.addView(badge)
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val title = event.displayTitle.ifBlank { event.title }
+            .ifBlank { analysis.details }
+            .ifBlank { "(untitled)" }
+        val titleView = text(title, 16f, bold = true).apply { maxLines = 2 }
+        col.addView(titleView)
+
+        val subtitle = buildString {
+            if (analysis.series.isNotBlank() && analysis.series != title) {
+                append(analysis.series)
+            }
+            if (analysis.episode != null) {
+                if (isNotEmpty()) append(" · ")
+                append("Episode ${analysis.episode}")
+            }
+            if (analysis.kind == MediaKind.MUSIC && event.artist.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append(event.artist)
+            }
+        }.ifBlank { analysis.state }
+        if (subtitle.isNotBlank()) {
+            col.addView(text(subtitle, 13f, R.color.ap_text_secondary).apply { maxLines = 1 })
+        }
+
+        val source = Analyzer.sourceLabel(event.packageName).ifBlank {
+            appLabel(event.packageName)
+        }
+        val pillsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        pillsRow.addView(pill(
+            kindLabel(analysis.kind),
+            color(R.color.ap_text_primary),
+            color(R.color.ap_violet),
+        ))
+        val statePill = pill(
+            stateLabel(event),
+            color(
+                when (event.state) {
+                    "playing" -> R.color.ap_live_green
+                    "paused" -> R.color.ap_warn
+                    else -> R.color.ap_violet_light
+                }
+            ),
+            color(R.color.ap_bg),
+        )
+        statePill.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+        pillsRow.addView(statePill)
+        if (source.isNotBlank()) {
+            val sourcePill = pill(
+                source,
+                color(R.color.ap_text_secondary),
+                color(R.color.ap_bg),
+            )
+            sourcePill.layoutParams =
+                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+            pillsRow.addView(sourcePill)
+        }
+        col.addView(pillsRow)
+        row.addView(col)
+        card.addView(row)
+
+        // Progress + clocks (updated live by the ticker).
+        var bar: ProgressBar? = null
+        var timeText: TextView? = null
+        if (event.durationMs > 0) {
+            bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progressTintList =
+                    ColorStateList.valueOf(color(R.color.ap_violet_light))
+                progressBackgroundTintList =
+                    ColorStateList.valueOf(color(R.color.ap_card_stroke))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(5),
+                ).apply { topMargin = dp(14) }
+            }
+            card.addView(bar)
+            timeText = text("", 12f, R.color.ap_text_muted).apply {
+                setPadding(0, dp(6), 0, 0)
+            }
+            card.addView(timeText)
+        }
+        dynRefs[sessionKey(event)] = DynRef(event, bar, timeText)
+        return card
+    }
+
+    private fun sessionKey(event: PlaybackEvent): String =
+        "${event.packageName}|${event.source}"
+
+    // ---- Discord presence preview -----------------------------------------------
+
+    /** Mirrors the eligibility rules in PresenceService. */
+    private fun presenceEligible(analysis: Analysis): Boolean {
+        if (!settings.presenceEnabled) return false
+        return when (analysis.kind) {
+            MediaKind.ANIME -> true
+            MediaKind.MUSIC -> settings.musicPresenceEnabled
+            MediaKind.VIDEO -> settings.genericVideoPresenceEnabled
+            MediaKind.UNKNOWN -> false
+        }
+    }
+
+    private fun rebuildPresencePreview(events: List<PlaybackEvent>) {
+        if (!::presenceCard.isInitialized) return
+        presenceCard.removeAllViews()
+        previewRef = null
+        previewTimer = null
+
+        // Discord can display exactly one activity: PresenceService
+        // publishes the highest-priority eligible session.
+        val chosen = events.firstOrNull { presenceEligible(Analyzer.analyze(it)) }
+            ?: events.firstOrNull()
+        if (chosen == null) {
+            presenceCard.addView(text("Nothing to show yet", 15f, bold = true))
+            presenceCard.addView(text(
+                "When something plays, this preview shows exactly what appears " +
+                    "on your Discord profile.",
+                13f, R.color.ap_text_secondary,
+            ).apply { setPadding(0, dp(6), 0, 0) })
+            return
+        }
+
+        val analysis = Analyzer.analyze(chosen)
+        val eligible = presenceEligible(analysis)
+        val discordInstalled = isDiscordInstalled()
+
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headRow.addView(statusDot(if (eligible) R.color.ap_live_green else R.color.ap_text_muted))
+        val headTitle = text(
+            when {
+                !eligible -> "PRESENCE OFF FOR THIS ITEM"
+                chosen.isPlaying -> "LIVE ON DISCORD"
+                else -> "READY TO PUBLISH"
+            },
+            12f,
+            if (eligible) R.color.ap_violet_light else R.color.ap_text_muted,
+            bold = true,
+        ).apply { setLetterSpacing(0.12f) }
+        headTitle.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        headRow.addView(headTitle)
+        headRow.addView(pill(
+            when (analysis.kind) {
+                MediaKind.MUSIC -> "Listening"
+                MediaKind.ANIME, MediaKind.VIDEO -> "Watching"
+                MediaKind.UNKNOWN -> "—"
+            },
+            color(R.color.ap_text_primary),
+            color(R.color.ap_violet),
+        ))
+        presenceCard.addView(headRow)
+
+        val bodyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, 0)
+        }
+        val thumb = ImageView(this).apply {
+            setImageResource(R.drawable.ic_logo)
+            background = roundRect(color(R.color.ap_bg), radiusDp = 14)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(dp(62), dp(62))
+        }
+        bodyRow.addView(thumb)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val details = analysis.details.ifBlank { chosen.displayTitle.ifBlank { chosen.title } }
+        col.addView(text(details.ifBlank { "(untitled)" }, 16f, bold = true).apply { maxLines = 2 })
+        if (analysis.state.isNotBlank()) {
+            col.addView(text(analysis.state, 13f, R.color.ap_text_secondary).apply { maxLines = 1 })
+        }
+        val timer = text("", 12f, R.color.ap_text_muted).apply { setPadding(0, dp(4), 0, 0) }
+        previewTimer = timer
+        previewRef = DynRef(chosen, null, null)
+        col.addView(timer)
+        bodyRow.addView(col)
+        presenceCard.addView(bodyRow)
+
+        if (!eligible) {
+            presenceCard.addView(text(
+                if (!settings.presenceEnabled) {
+                    "Presence is turned off above — toggle it on to publish."
+                } else {
+                    "This kind of media has presence turned off in settings."
+                },
+                12f, R.color.ap_warn,
+            ).apply { setPadding(0, dp(12), 0, 0) })
+        } else if (!discordInstalled) {
+            presenceCard.addView(text(
+                "Discord app not installed — presence needs it signed in on this device.",
+                12f, R.color.ap_warn,
+            ).apply { setPadding(0, dp(12), 0, 0) })
+        } else if (!BuildConfig.HAS_DISCORD_SDK) {
+            presenceCard.addView(text(
+                "Discord SDK not bundled in this build — presence is unavailable.",
+                12f, R.color.ap_warn,
+            ).apply { setPadding(0, dp(12), 0, 0) })
+        }
+
+        presenceCard.addView(text(
+            "Discord shows the top (playing) item here. Everything else " +
+                "detected is listed under Now watching.",
+            11f, R.color.ap_text_muted,
+        ).apply { setPadding(0, dp(12), 0, 0) })
+    }
+
+    // ---- Status rows --------------------------------------------------------------
+
+    private fun setValue(store: Map<String, TextView>, key: String, value: String, colorRes: Int) {
+        val view = store[key] ?: return
+        view.text = value
+        view.setTextColor(color(colorRes))
+    }
+
+    private fun refreshStatusRows() {
+        setValue(
+            discordValueViews, "installed",
+            if (isDiscordInstalled()) "Installed" else "Not found",
+            if (isDiscordInstalled()) R.color.ap_live_green else R.color.ap_warn,
+        )
+        setValue(
+            discordValueViews, "sdk",
+            if (BuildConfig.HAS_DISCORD_SDK) "Bundled" else "Missing AAR",
+            if (BuildConfig.HAS_DISCORD_SDK) R.color.ap_live_green else R.color.ap_warn,
+        )
+        setValue(
+            discordValueViews, "appid",
+            if (BuildConfig.DISCORD_APP_ID != 0L) "Configured" else "Not set",
+            if (BuildConfig.DISCORD_APP_ID != 0L) R.color.ap_live_green else R.color.ap_warn,
+        )
+        setValue(
+            discordValueViews, "bridge",
+            if (DiscordNative.libraryLoaded) "Loaded" else "Failed to load",
+            if (DiscordNative.libraryLoaded) R.color.ap_live_green else R.color.ap_warn,
+        )
+
+        val (anilistText, anilistColor) = accountState(
+            "anilist", TokenVault.ANILIST_TOKEN, BuildConfig.ANILIST_CLIENT_ID,
+        )
+        setValue(accountValueViews, "anilist", anilistText, anilistColor)
+        val (malText, malColor) = accountState(
+            "mal", TokenVault.MAL_ACCESS_TOKEN, BuildConfig.MAL_CLIENT_ID,
+        )
+        setValue(accountValueViews, "mal", malText, malColor)
+    }
+
+    private fun accountState(provider: String, tokenKey: String, clientId: String): Pair<String, Int> {
+        if (clientId.isBlank()) return "Client ID not set" to R.color.ap_text_muted
+        if (vault.get(tokenKey) != null) return "Connected ✓" to R.color.ap_live_green
+        if (settings.needsReauth(provider)) {
+            return "Expired — tap Connect to re-link" to R.color.ap_warn
+        }
+        return "Not connected" to R.color.ap_text_secondary
+    }
+
+    // ---- Live clocks ---------------------------------------------------------------
+
+    private fun effectivePositionMs(event: PlaybackEvent, nowMs: Long): Long {
+        if (!event.isPlaying || event.speed <= 0f) return event.positionMs.coerceAtLeast(0)
+        val advanced = event.positionMs + ((nowMs - event.updatedAtMs) * event.speed).toLong()
+        val clamped = advanced.coerceAtLeast(0)
+        return if (event.durationMs > 0) clamped.coerceAtMost(event.durationMs) else clamped
+    }
+
+    private fun fmtTime(ms: Long): String {
+        val totalSec = (ms / 1000).coerceAtLeast(0)
+        val hours = totalSec / 3600
+        val minutes = (totalSec % 3600) / 60
+        val seconds = totalSec % 60
+        return if (hours > 0) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%d:%02d", minutes, seconds)
+        }
+    }
+
+    private fun tickDynamic() {
+        val now = System.currentTimeMillis()
+        for (ref in dynRefs.values) {
+            val event = ref.event
+            val pos = effectivePositionMs(event, now)
+            ref.bar?.progress = if (event.durationMs > 0) {
+                (pos * 1000 / event.durationMs).toInt().coerceIn(0, 1000)
+            } else 0
+            ref.timeText?.text = if (event.durationMs > 0) {
+                val pct = (pos * 100 / event.durationMs).toInt().coerceIn(0, 100)
+                "${fmtTime(pos)} / ${fmtTime(event.durationMs)} · $pct%"
+            } else {
+                fmtTime(pos)
+            }
+        }
+        val preview = previewRef
+        val timer = previewTimer
+        if (preview != null && timer != null) {
+            val event = preview.event
+            timer.text = when {
+                !event.isPlaying -> "Paused"
+                event.durationMs > 0 && event.speed > 0f -> {
+                    val pos = effectivePositionMs(event, now)
+                    "${fmtTime(pos)} elapsed · ${fmtTime(event.durationMs - pos)} left"
+                }
+                else -> "Playing now"
+            }
+        }
+    }
+
+    // ---- Small helpers -----------------------------------------------------------
+
+    private fun kindLabel(kind: MediaKind): String = when (kind) {
+        MediaKind.ANIME -> "ANIME"
+        MediaKind.MUSIC -> "MUSIC"
+        MediaKind.VIDEO -> "VIDEO"
+        MediaKind.UNKNOWN -> "MEDIA"
+    }
+
+    private fun stateLabel(event: PlaybackEvent): String = when (event.state) {
+        "playing" -> "Playing"
+        "paused" -> "Paused"
+        "buffering" -> "Buffering"
+        else -> event.state.replaceFirstChar { it.titlecase(Locale.US) }
+    }
+
+    private fun appLabel(packageName: String): String = try {
+        val info = packageManager.getApplicationInfo(packageName, 0)
+        packageManager.getApplicationLabel(info).toString()
+    } catch (_: Throwable) {
+        packageName.substringAfterLast('.')
+    }
+
+    private fun isDiscordInstalled(): Boolean = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo("com.discord", 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     private fun isNotificationAccessGranted(): Boolean {
@@ -239,7 +869,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---- Provider linking ---------------------------------------------------
+    // ---- Provider linking -----------------------------------------------------------
 
     private fun openBrowser(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -286,7 +916,7 @@ class MainActivity : Activity() {
                         settings.setNeedsReauth("anilist", false)
                         runOnUiThread {
                             toast("AniList connected as ${viewer.second}")
-                            refresh()
+                            refreshAll()
                         }
                     } catch (t: Throwable) {
                         runOnUiThread { toast("AniList login failed: ${t.message}") }
@@ -316,7 +946,7 @@ class MainActivity : Activity() {
                         settings.setNeedsReauth("mal", false)
                         runOnUiThread {
                             toast("MyAnimeList connected")
-                            refresh()
+                            refreshAll()
                         }
                     } catch (t: Throwable) {
                         runOnUiThread { toast("MAL login failed: ${t.message}") }

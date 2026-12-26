@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AniPresence palette, taken from the logo: deep violet + live green. -->
+    <color name="ap_bg">#0C0C13</color>
+    <color name="ap_card">#171721</color>
+    <color name="ap_card_stroke">#2A2A3D</color>
+    <color name="ap_violet">#7C3AED</color>
+    <color name="ap_violet_light">#A78BFA</color>
+    <color name="ap_live_green">#22C55E</color>
+    <color name="ap_text_primary">#F5F5F7</color>
+    <color name="ap_text_secondary">#A1A1B3</color>
+    <color name="ap_text_muted">#6E6E82</color>
+    <color name="ap_warn">#F59E0B</color>
+    <color name="ap_bg_gradient_start">#14101F</color>
+    <color name="ap_bg_gradient_end">#2A1454</color>
+</resources>

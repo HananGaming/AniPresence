@@ -31,7 +31,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
     private val sessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { list ->
             refreshSessions(list.orEmpty())
-            publishBest()
+            publishAll()
         }
 
     override fun onCreate() {
@@ -50,7 +50,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
             // once the user enables it.
         }
         refreshSessions(currentSessions())
-        publishBest()
+        publishAll()
     }
 
     override fun onListenerDisconnected() {
@@ -80,6 +80,8 @@ class MediaNotificationListenerService : NotificationListenerService() {
         removed.forEach { token ->
             controllers[token]?.let { c ->
                 callbacks[token]?.let { c.unregisterCallback(it) }
+                // Drop this session's slot so the UI stops listing it.
+                c.packageName?.let { PlaybackRepository.removeForPackage(it, "media_session") }
             }
             controllers.remove(token)
             callbacks.remove(token)
@@ -90,8 +92,8 @@ class MediaNotificationListenerService : NotificationListenerService() {
             rebuilt[token] = controller
             if (token !in callbacks) {
                 val cb = object : MediaController.Callback() {
-                    override fun onMetadataChanged(metadata: MediaMetadata?) = publishBest()
-                    override fun onPlaybackStateChanged(state: PlaybackState?) = publishBest()
+                    override fun onMetadataChanged(metadata: MediaMetadata?) = publishAll()
+                    override fun onPlaybackStateChanged(state: PlaybackState?) = publishAll()
                 }
                 callbacks[token] = cb
                 try {
@@ -104,23 +106,30 @@ class MediaNotificationListenerService : NotificationListenerService() {
         controllers.putAll(rebuilt)
     }
 
-    /** Pick the playing controller (system priority order), else the first paused one. */
-    private fun publishBest() {
-        val ordered = controllers.values.toList()
-        val playing = ordered.firstOrNull {
-            it.playbackState?.state == PlaybackState.STATE_PLAYING
-        }
-        val chosen = playing ?: ordered.firstOrNull {
-            it.playbackState?.state == PlaybackState.STATE_PAUSED
-        }
-        if (chosen == null) {
-            if (ordered.isEmpty()) PlaybackRepository.clear()
+    /**
+     * Publish every live session (playing, buffering or paused) so the UI
+     * can list all of them; stopped/idle sessions have their slot removed.
+     * The repository derives the single "best" event for Discord presence.
+     */
+    private fun publishAll() {
+        if (controllers.isEmpty()) {
+            PlaybackRepository.clear()
             return
         }
-        val event = chosen.toEvent() ?: return
-        if (event.title.isBlank() && event.displayTitle.isBlank()) return
-        PlaybackRepository.publish(event)
-        if (event.isPlaying) PresenceService.start(applicationContext)
+        var anyPlaying = false
+        for (controller in controllers.values) {
+            val event = controller.toEvent() ?: continue
+            if (event.title.isBlank() && event.displayTitle.isBlank()) continue
+            if (event.state == "playing" || event.state == "paused" ||
+                event.state == "buffering"
+            ) {
+                PlaybackRepository.publish(event)
+                if (event.isPlaying) anyPlaying = true
+            } else {
+                PlaybackRepository.removeForPackage(event.packageName, "media_session")
+            }
+        }
+        if (anyPlaying) PresenceService.start(applicationContext)
     }
 
     private fun MediaController.toEvent(): PlaybackEvent? {

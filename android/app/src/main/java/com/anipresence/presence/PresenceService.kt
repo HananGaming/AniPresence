@@ -143,6 +143,7 @@ class PresenceService : Service() {
 
         val req = buildRequest(event, analysis, mapping)
         if (req != null) facade.publish(req)
+        updateNotification(event, analysis)
 
         // Sync enqueue (worker does the actual provider writes).
         if (analysis.shouldSync && settings.syncEnabled && mapping != null) {
@@ -230,6 +231,25 @@ class PresenceService : Service() {
             mgr?.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Media tracking", NotificationManager.IMPORTANCE_LOW)
             )
+        }
+    }
+
+    /** Keep the tracking notification in sync with what's actually playing. */
+    private fun updateNotification(event: PlaybackEvent, analysis: com.anipresence.core.Analysis) {
+        val title = analysis.details.ifBlank { event.displayTitle.ifBlank { event.title } }
+        if (title.isBlank()) return
+        val text = listOf(analysis.state, Analyzer.sourceLabel(event.packageName))
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+            .ifBlank { "Tracking media playback for presence & sync" }
+        val n = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .build()
+        runCatching {
+            getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, n)
         }
     }
 

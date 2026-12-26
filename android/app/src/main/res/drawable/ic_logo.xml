@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AniPresence logo (vector recreation of the supplied artwork):
+     light "A" letterform, violet orbit swoosh passing behind the top
+     and in front of the bottom, violet inner chevron, green live dot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Orbit, back (top) arc: drawn before the A so the letter covers it. -->
+    <group
+        android:rotation="-22"
+        android:pivotX="54"
+        android:pivotY="56">
+        <path
+            android:pathData="M20,56 A34,13 0 0 1 88,56"
+            android:strokeWidth="6.5"
+            android:strokeColor="#7C3AED"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+    </group>
+
+    <!-- Letter A with triangular counter (even-odd cut-out). -->
+    <path
+        android:pathData="M54,16 Q62,16 67,26 L92,84 Q94,90 88,90 L76,90 Q71,90 69,85 L66,76 L42,76 L39,85 Q37,90 32,90 L20,90 Q14,90 16,84 L41,26 Q46,16 54,16 Z M54,40 L63,68 L45,68 Z"
+        android:fillColor="#F5F5F7"
+        android:fillType="evenOdd" />
+
+    <!-- Inner violet chevron peeking through the counter. -->
+    <path
+        android:pathData="M47,66 L54,52 L61,66"
+        android:strokeWidth="5"
+        android:strokeColor="#7C3AED"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+    <!-- Orbit, front (bottom) arc: drawn after the A so it crosses over. -->
+    <group
+        android:rotation="-22"
+        android:pivotX="54"
+        android:pivotY="56">
+        <path
+            android:pathData="M88,56 A34,13 0 0 1 20,56"
+            android:strokeWidth="6.5"
+            android:strokeColor="#7C3AED"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+    </group>
+
+    <!-- Live-presence dot with halo ring. -->
+    <path
+        android:pathData="M85,76.5 m-8.5,0 a8.5,8.5 0 1,1 17,0 a8.5,8.5 0 1,1 -17,0"
+        android:fillColor="#22C55E"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFF" />
+</vector>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AniPresence" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ap_bg</item>
+        <item name="android:colorBackground">@color/ap_bg</item>
+        <item name="android:textColorPrimary">@color/ap_text_primary</item>
+        <item name="android:textColorSecondary">@color/ap_text_secondary</item>
+        <item name="android:colorAccent">@color/ap_violet</item>
+        <item name="android:statusBarColor">@color/ap_bg</item>
+        <item name="android:navigationBarColor">@color/ap_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>
