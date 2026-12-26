@@ -8,6 +8,15 @@ val discordAppIdRaw = providers.gradleProperty("discordAppId").getOrElse("0")
 val anilistClientId = providers.gradleProperty("anilistClientId").getOrElse("")
 val malClientId = providers.gradleProperty("malClientId").getOrElse("")
 
+// Release signing: CI decodes RELEASE_KEYSTORE_B64 into a temp .p12 and
+// passes its path/passwords via env (never committed). Without it, the
+// release build falls back to the debug key so local assembleRelease
+// stays installable. See .github/workflows/release.yml.
+val releaseKeystorePath = System.getenv("RELEASE_KEYSTORE")?.takeIf { it.isNotBlank() }
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "anipresence"
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: releaseStorePassword
+
 plugins {
     id("com.android.application")
 }
@@ -20,12 +29,12 @@ android {
         applicationId = "com.anipresence"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "1.0.0"
 
-        // Public identifiers only (no secrets in the APK):
-        // AniList uses the implicit grant, MAL a PKCE public client, and
-        // Discord unauthenticated RPC (Social SDK >= 1.10). See docs/.
+        // Public identifiers only (no secrets in the APK): AniList/MAL
+        // login is brokered by the Cloudflare Worker (docs/cloudflare-worker.md),
+        // Discord uses unauthenticated RPC (Social SDK >= 1.10). See docs/.
         buildConfigField("boolean", "HAS_DISCORD_SDK", hasDiscordAar.toString())
         buildConfigField("long", "DISCORD_APP_ID", "${discordAppIdRaw}L")
         buildConfigField("String", "ANILIST_CLIENT_ID", "\"$anilistClientId\"")
@@ -43,6 +52,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -50,6 +70,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = if (releaseKeystorePath != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

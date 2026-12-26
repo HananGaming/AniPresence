@@ -1,0 +1,81 @@
+name: Release APK
+
+# Manual release: Actions -> Release APK -> Run workflow -> tag (e.g. v1.0.0).
+# The APK is signed with the release keystore stored in repository secrets
+# (RELEASE_KEYSTORE_B64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_PASSWORD /
+# RELEASE_KEY_ALIAS). Without them the build falls back to the debug key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Git tag / release name"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Signed release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Build Rust core for Android (arm64-v8a, x86_64)
+        working-directory: ${{ github.workspace }}
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          cd rust && cargo ndk -t arm64-v8a -t x86_64 -o ../android/app/src/main/jniLibs build --release --features jni
+      - name: Prepare release signing key (if configured)
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_B64" ]; then
+            echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "RELEASE_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+            echo "RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_ALIAS=${RELEASE_KEY_ALIAS:-anipresence}" >> "$GITHUB_ENV"
+            echo "Release signing key loaded from secrets."
+          else
+            echo "No release keystore secret — falling back to debug signing."
+          fi
+      - name: Unit tests
+        working-directory: android
+        run: gradle :app:testDebugUnitTest
+      - name: Assemble release APK
+        working-directory: android
+        run: gradle :app:assembleRelease
+      - name: Stage APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/AniPresence-${{ inputs.tag }}.apk"
+          ls -lh dist/
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AniPresence-${{ inputs.tag }}
+          path: dist/*.apk
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: AniPresence ${{ inputs.tag }}
+          prerelease: ${{ contains(inputs.tag, '-') }}
+          generate_release_notes: true
+          files: dist/*.apk

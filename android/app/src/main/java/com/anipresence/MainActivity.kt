@@ -489,22 +489,24 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // State badge: ▶ playing, ❚❚ paused, … buffering.
-        val badgeGlyph = when (event.state) {
-            "playing" -> "▶"
-            "paused" -> "❚❚"
-            "buffering" -> "…"
-            else -> "■"
-        }
-        val badge = TextView(this).apply {
-            text = badgeGlyph
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(color(R.color.ap_text_primary))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(color(R.color.ap_violet))
+        // Source-app icon tile (falls back to the AniPresence mark).
+        val badge = ImageView(this).apply {
+            val icon = appIcon(event.packageName)
+            if (icon != null) {
+                setImageDrawable(icon)
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(
+                        v: View,
+                        outline: android.graphics.Outline,
+                    ) {
+                        outline.setRoundRect(0, 0, v.width, v.height, dp(12).toFloat())
+                    }
+                }
+            } else {
+                setImageResource(R.drawable.ic_logo)
+                background = roundRect(color(R.color.ap_bg), radiusDp = 12)
+                setPadding(dp(4), dp(4), dp(4), dp(4))
             }
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
         }
@@ -515,25 +517,35 @@ class MainActivity : Activity() {
             setPadding(dp(14), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val title = event.displayTitle.ifBlank { event.title }
-            .ifBlank { analysis.details }
-            .ifBlank { "(untitled)" }
-        val titleView = text(title, 16f, bold = true).apply { maxLines = 2 }
+        // Headline hierarchy: anime name first, then episode; for music
+        // the track first, then artist/album.
+        val rawTitle = event.displayTitle.ifBlank { event.title }
+        val (headline, subtitle) = when (analysis.kind) {
+            MediaKind.ANIME -> {
+                val name = analysis.series.ifBlank { rawTitle }
+                    .ifBlank { analysis.details }
+                    .ifBlank { "(unknown anime)" }
+                val episodeLabel = analysis.episode?.let { "Episode $it" }.orEmpty()
+                val detail = rawTitle.takeIf { it.isNotBlank() && it != name }
+                name to listOfNotNull(
+                    episodeLabel.takeIf { it.isNotBlank() },
+                    detail,
+                ).joinToString(" · ").ifBlank { analysis.state }
+            }
+            MediaKind.MUSIC -> {
+                val name = rawTitle.ifBlank { analysis.details }.ifBlank { "(untitled track)" }
+                val artistLine = listOf(event.artist, event.album)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" — ")
+                name to artistLine.ifBlank { analysis.state }
+            }
+            else -> {
+                val name = rawTitle.ifBlank { analysis.details }.ifBlank { "(untitled)" }
+                name to analysis.state
+            }
+        }
+        val titleView = text(headline, 16f, bold = true).apply { maxLines = 2 }
         col.addView(titleView)
-
-        val subtitle = buildString {
-            if (analysis.series.isNotBlank() && analysis.series != title) {
-                append(analysis.series)
-            }
-            if (analysis.episode != null) {
-                if (isNotEmpty()) append(" · ")
-                append("Episode ${analysis.episode}")
-            }
-            if (analysis.kind == MediaKind.MUSIC && event.artist.isNotBlank()) {
-                if (isNotEmpty()) append(" · ")
-                append(event.artist)
-            }
-        }.ifBlank { analysis.state }
         if (subtitle.isNotBlank()) {
             col.addView(text(subtitle, 13f, R.color.ap_text_secondary).apply { maxLines = 1 })
         }
@@ -674,9 +686,23 @@ class MainActivity : Activity() {
             setPadding(0, dp(14), 0, 0)
         }
         val thumb = ImageView(this).apply {
-            setImageResource(R.drawable.ic_logo)
-            background = roundRect(color(R.color.ap_bg), radiusDp = 14)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            val icon = appIcon(chosen.packageName)
+            if (icon != null) {
+                setImageDrawable(icon)
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(
+                        v: View,
+                        outline: android.graphics.Outline,
+                    ) {
+                        outline.setRoundRect(0, 0, v.width, v.height, dp(14).toFloat())
+                    }
+                }
+            } else {
+                setImageResource(R.drawable.ic_logo)
+                background = roundRect(color(R.color.ap_bg), radiusDp = 14)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
             layoutParams = LinearLayout.LayoutParams(dp(62), dp(62))
         }
         bodyRow.addView(thumb)
@@ -839,6 +865,9 @@ class MainActivity : Activity() {
         "buffering" -> "Buffering"
         else -> event.state.replaceFirstChar { it.titlecase(Locale.US) }
     }
+
+    private fun appIcon(packageName: String): android.graphics.drawable.Drawable? =
+        runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull()
 
     private fun appLabel(packageName: String): String = try {
         val info = packageManager.getApplicationInfo(packageName, 0)
