@@ -223,8 +223,13 @@ const LOGO_SVG = `<svg width="52" height="52" viewBox="0 0 108 108" aria-hidden=
 <circle cx="85" cy="85" r="8.5" fill="#22C55E" stroke="#fff" stroke-width="3.5"/>
 </svg>`;
 
-function landingPage(request) {
+function landingPage(request, env) {
   const origin = new URL(request.url).origin;
+  // AniList blocks token exchange from Cloudflare egress (HTTP 403), so
+  // its button uses the official mobile implicit grant directly.
+  const anilistAuthorize = env.ANILIST_CLIENT_ID
+    ? `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(env.ANILIST_CLIENT_ID)}&response_type=token&redirect_uri=${encodeURIComponent("anipresence://anilist-auth")}`
+    : null;
   const body = `
 <header>${LOGO_SVG}<div><h1>AniPresence</h1>
 <p style="margin:4px 0 0">Anime sync + Discord presence for Android</p></div></header>
@@ -236,13 +241,15 @@ exchanged server-side and stored encrypted on your device.</p>
 <div class="card">
   <h2 style="margin-top:0">Connect an account</h2>
   <p>Or tap <strong>Connect</strong> inside the AniPresence app.</p>
-  <a class="btn" href="/auth/anilist/start">Connect AniList</a>
+  ${anilistAuthorize
+    ? `<a class="btn" href="${escapeHtml(anilistAuthorize)}">Connect AniList</a>`
+    : ""}
   <a class="btn" href="/auth/mal/start">Connect MyAnimeList</a>
 </div>
 <div class="card">
   <h2 style="margin-top:0">For developers: register these exact redirect URIs</h2>
   <ul>
-    <li>AniList app: <code>${escapeHtml(origin)}/auth/anilist/callback</code></li>
+    <li>AniList app: <code>anipresence://anilist-auth</code> (implicit grant, handled by the app)</li>
     <li>MyAnimeList app: <code>${escapeHtml(origin)}/auth/mal/callback</code></li>
   </ul>
   <p class="muted">API credentials live in Cloudflare Worker secrets and never ship in the APK.
@@ -444,8 +451,10 @@ async function handleCallback(request, env, providerKey) {
   try {
     const { resp, data } = await exchangeCode(env, providerKey, provider, code, redirectUri, payload.v);
     if (!resp.ok || !data.access_token) {
-      const detail = data.error_description || data.message || data.error ||
-        data._bodySnippet || `HTTP ${resp.status}`;
+      const detail = providerKey === "anilist" && resp.status === 403
+        ? "AniList refuses token exchange from Cloudflare (HTTP 403). Use Connect AniList in the app — it uses AniList's mobile implicit grant instead."
+        : data.error_description || data.message || data.error ||
+          data._bodySnippet || `HTTP ${resp.status}`;
       return errorPage({
         title: `${provider.label} token exchange failed`,
         message: String(detail),
@@ -515,7 +524,7 @@ export default {
     }
 
     try {
-      if (path === "/" || path === "/index.html") return landingPage(request);
+      if (path === "/" || path === "/index.html") return landingPage(request, env);
       if (path === "/healthz") return handleHealth(env);
       if (path === "/.well-known/assetlinks.json") return handleAssetLinks(env);
       if (path === "/auth/anilist/start") return await handleStart(request, env, "anilist");

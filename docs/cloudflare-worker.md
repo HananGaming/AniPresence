@@ -16,8 +16,8 @@ touched.
 | Route | Purpose |
 | --- | --- |
 | `GET /` | Landing page with Connect buttons |
-| `GET /auth/anilist/start` | Sets signed state cookie, redirects to AniList authorize |
-| `GET /auth/anilist/callback` | Validates state, exchanges code server-side, returns tokens to the app |
+| `GET /auth/anilist/start` | Legacy: sets signed state cookie, redirects to AniList authorize (app now uses implicit grant directly) |
+| `GET /auth/anilist/callback` | Legacy code exchange (AniList 403s Cloudflare egress — see note below) |
 | `GET /auth/mal/start` | Same, plus MAL PKCE (`plain`) challenge |
 | `GET /auth/mal/callback` | Same, verifies `code_verifier` in the exchange |
 | `GET /healthz` | JSON: which providers are configured (booleans only) |
@@ -30,14 +30,22 @@ exchange errors) render an explanation page with **Try again** and
 ## Register these exact redirect URIs with each provider
 
 - **AniList** app (https://anilist.co/settings/developer):
-  `https://anipresence.farseen.workers.dev/auth/anilist/callback`
+  `anipresence://anilist-auth`
 - **MyAnimeList** app (https://myanimelist.net/apiconfig):
   `https://anipresence.farseen.workers.dev/auth/mal/callback`
 
 Create a *new* AniList/MAL application for AniPresence with these redirect
 URIs (do not reuse AniStreamTV's client — its redirect URI is its own).
-The authorize request uses exactly these URIs, and the token exchange
-repeats them, as both providers require an exact match.
+
+> **Why AniList differs:** AniList returns HTTP 403 to authorization-code
+> exchange requests from Cloudflare egress (verified live; direct requests
+> succeed). AniList's official mobile flow is the implicit grant, so the
+> app opens AniList's authorize URL directly with
+> `response_type=token&redirect_uri=anipresence://anilist-auth` and parses
+> the token from the redirect fragment — no client secret anywhere. The
+> Worker's `/auth/anilist/*` routes remain only as a legacy fallback.
+> MyAnimeList does not block Cloudflare egress, so MAL stays on the
+> Worker broker below.
 
 ## Secrets and settings
 
@@ -51,7 +59,7 @@ only in the Cloudflare dashboard: variables that are not in
 
 | Name | Required | What it is |
 | --- | --- | --- |
-| `ANILIST_CLIENT_SECRET` | yes | AniList app client secret (Worker secret) |
+| `ANILIST_CLIENT_SECRET` | yes* | AniList app client secret (Worker secret). *No longer needed for the app's AniList login (implicit grant); still used as the state-signing fallback when `OAUTH_SIGNING_SECRET` is unset |
 | `OAUTH_SIGNING_SECRET` | recommended | Random ≥32-byte HMAC key for the state cookie (`openssl rand -hex 32`). If unset, the Worker falls back to `ANILIST_CLIENT_SECRET` for signing so auth keeps working with one secret |
 | `MAL_CLIENT_SECRET` | optional | MyAnimeList app client secret (64 bytes) — only needed if your MAL app type issued one; MAL's PKCE public-client exchange works without it, and the Worker sends it when set |
 | `ASSETLINK_CERT_SHA256` | optional var | Release signing-cert SHA-256 fingerprint (enables verified App Links, below) |
@@ -91,10 +99,9 @@ curl https://anipresence.farseen.workers.dev/healthz
 3. The provider redirects to `/auth/<provider>/callback?code=…&state=…`.
    The Worker verifies the cookie signature/expiry, checks the provider
    and that any echoed `state` matches the nonce, then exchanges the code:
-   - AniList: `POST https://anilist.co/api/v2/oauth/token` (JSON:
-     `grant_type`, `client_id`, `client_secret`, `redirect_uri`, `code`).
-     AniList authorization-code tokens are long-lived (~1 year); AniList
-     does not issue refresh tokens.
+   - AniList: not used by the app anymore (see the 403 note above) —
+     implicit grant in-app instead. The legacy Worker exchange remains
+     for reference.
    - MAL: `POST https://myanimelist.net/v1/oauth2/token` (form:
      `grant_type`, `client_id`, `client_secret`, `code`, `redirect_uri`,
      `code_verifier`).

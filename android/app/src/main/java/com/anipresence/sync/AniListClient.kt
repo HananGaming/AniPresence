@@ -1,5 +1,6 @@
 package com.anipresence.sync
 
+import android.net.Uri
 import org.json.JSONObject
 
 data class AniListSearchResult(
@@ -21,7 +22,12 @@ class AniListClient {
         const val AUTHORIZE_URL = "https://anilist.co/api/v2/oauth/authorize"
 
         fun authorizeUrl(clientId: String): String =
-            "$AUTHORIZE_URL?client_id=$clientId&response_type=token"
+            Uri.parse(AUTHORIZE_URL).buildUpon()
+                .appendQueryParameter("client_id", clientId)
+                .appendQueryParameter("response_type", "token")
+                .appendQueryParameter("redirect_uri", REDIRECT_URI)
+                .build()
+                .toString()
     }
 
     private fun graphql(

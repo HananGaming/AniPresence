@@ -910,9 +910,16 @@ class MainActivity : Activity() {
     }
 
     private fun connectAniList() {
-        // The Worker broker holds the client ID/secret, runs the code
-        // exchange, and returns tokens to anipresence://anilist-auth.
-        openBrowser("$WORKER_BASE_URL/auth/anilist/start")
+        // AniList 403s token exchange from Cloudflare egress, so its
+        // official mobile flow is used instead: implicit grant straight
+        // from AniList to anipresence://anilist-auth (no secret anywhere).
+        // The AniList app must register that exact redirect URI.
+        val id = BuildConfig.ANILIST_CLIENT_ID
+        if (id.isBlank()) {
+            toast("Set anilistClientId in android/gradle.properties first")
+            return
+        }
+        openBrowser(AniListClient.authorizeUrl(id))
     }
 
     private fun connectMal() {
