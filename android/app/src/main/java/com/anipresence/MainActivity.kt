@@ -37,6 +37,7 @@ import com.anipresence.sync.MalPkce
 import com.anipresence.sync.TokenVault
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /**
  * Single-activity UI (framework views — no Compose dependency in this
