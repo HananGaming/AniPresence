@@ -29,8 +29,8 @@ android {
         applicationId = "com.anipresence"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0.1"
+        versionCode = 6
+        versionName = "1.0.2"
 
         // Public identifiers only (no secrets in the APK): AniList/MAL
         // login is brokered by the Cloudflare Worker (docs/cloudflare-worker.md),

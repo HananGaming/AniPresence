@@ -228,7 +228,7 @@ function landingPage(request, env) {
   // AniList blocks token exchange from Cloudflare egress (HTTP 403), so
   // its button uses the official mobile implicit grant directly.
   const anilistAuthorize = env.ANILIST_CLIENT_ID
-    ? `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(env.ANILIST_CLIENT_ID)}&response_type=token&redirect_uri=${encodeURIComponent("anipresence://anilist-auth")}`
+    ? `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(env.ANILIST_CLIENT_ID)}&response_type=token`
     : null;
   const body = `
 <header>${LOGO_SVG}<div><h1>AniPresence</h1>

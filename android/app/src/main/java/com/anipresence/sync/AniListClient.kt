@@ -21,11 +21,14 @@ class AniListClient {
         const val REDIRECT_URI = "anipresence://anilist-auth"
         const val AUTHORIZE_URL = "https://anilist.co/api/v2/oauth/authorize"
 
+        // Docs-exact implicit format: client_id + response_type ONLY.
+        // AniList takes the redirect URI from the app settings (must be
+        // registered as REDIRECT_URI); sending a redirect_uri parameter
+        // makes approval fail with unsupported_grant_type.
         fun authorizeUrl(clientId: String): String =
             Uri.parse(AUTHORIZE_URL).buildUpon()
                 .appendQueryParameter("client_id", clientId)
                 .appendQueryParameter("response_type", "token")
-                .appendQueryParameter("redirect_uri", REDIRECT_URI)
                 .build()
                 .toString()
     }
