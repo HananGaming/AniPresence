@@ -43,13 +43,17 @@ repeats them, as both providers require an exact match.
 
 Set with `wrangler secret put <NAME>` (never commit values):
 
+Client IDs are **public identifiers** (they appear in authorize URLs), so
+they are committed as plain `vars` in `wrangler.jsonc` (`ANILIST_CLIENT_ID`,
+`MAL_CLIENT_ID`) and mirrored as GitHub repo *variables*. Do not set them
+only in the Cloudflare dashboard: variables that are not in
+`wrangler.jsonc` are **wiped on every Git deploy**.
+
 | Name | Required | What it is |
 | --- | --- | --- |
-| `ANILIST_CLIENT_ID` | yes | AniList app client ID |
-| `ANILIST_CLIENT_SECRET` | yes | AniList app client secret |
-| `MAL_CLIENT_ID` | yes | MyAnimeList app client ID (32 bytes per MAL docs) |
+| `ANILIST_CLIENT_SECRET` | yes | AniList app client secret (Worker secret) |
+| `OAUTH_SIGNING_SECRET` | recommended | Random ≥32-byte HMAC key for the state cookie (`openssl rand -hex 32`). If unset, the Worker falls back to `ANILIST_CLIENT_SECRET` for signing so auth keeps working with one secret |
 | `MAL_CLIENT_SECRET` | optional | MyAnimeList app client secret (64 bytes) — only needed if your MAL app type issued one; MAL's PKCE public-client exchange works without it, and the Worker sends it when set |
-| `OAUTH_SIGNING_SECRET` | yes | Random ≥32-byte HMAC key for the state cookie. Generate with `openssl rand -hex 32` |
 | `ASSETLINK_CERT_SHA256` | optional var | Release signing-cert SHA-256 fingerprint (enables verified App Links, below) |
 
 Generate the signing secret once and store it only in Cloudflare (and your
@@ -136,6 +140,11 @@ npx wrangler dev                                                    # local run
 
 - **"Missing Worker secret(s)" page** — set the named secrets (above) and
   redeploy (`wrangler deploy`).
+- **Values set in the dashboard keep vanishing** — plain *variables* set in
+  the dashboard are removed by Git deploys unless they also exist in
+  `wrangler.jsonc` `vars`. Client IDs therefore live in `wrangler.jsonc`;
+  keep true secrets as type **Secret** (not Variable) so deploys leave
+  them alone. `/healthz` lists exactly which names are currently missing.
 - **"Session expired" on callback** — the state cookie is per-browser and
   lives 10 minutes; start the login again in the same browser.
 - **Provider rejects redirect_uri** — the URI in the provider app settings

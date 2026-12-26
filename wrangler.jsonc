@@ -6,13 +6,16 @@
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
   // No bindings: the worker is stateless (HMAC-signed state cookie).
-  // Secrets are set with `wrangler secret put`, never committed:
-  //   ANILIST_CLIENT_ID, ANILIST_CLIENT_SECRET,
-  //   MAL_CLIENT_ID, MAL_CLIENT_SECRET, OAUTH_SIGNING_SECRET
-  // Optional var: ASSETLINK_CERT_SHA256 (enables /.well-known/assetlinks.json).
+  // Client IDs are public identifiers (they appear in authorize URLs),
+  // so they live here as vars — dashboard-set variables NOT listed here
+  // are wiped on every Git deploy. True secrets go in `wrangler secret put`:
+  //   ANILIST_CLIENT_SECRET, OAUTH_SIGNING_SECRET (recommended; the worker
+  //   falls back to ANILIST_CLIENT_SECRET for state signing when unset),
+  //   MAL_CLIENT_SECRET (optional).
   "vars": {
-    // Public identifier for Android App Links (not a secret). Set this to
-    // enable verified App Links later; see docs/cloudflare-worker.md.
+    "ANILIST_CLIENT_ID": "61547",
+    "MAL_CLIENT_ID": "ef06a5bc6508717097a42e1806ad20f7"
+    // Optional: enable verified App Links later; see docs/cloudflare-worker.md.
     // "ASSETLINK_CERT_SHA256": "AA:BB:CC:..."
   },
   "observability": { "enabled": true }

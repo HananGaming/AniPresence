@@ -18,10 +18,13 @@
 // the Digital Asset Links statement for com.anipresence. See
 // docs/cloudflare-worker.md.
 //
-// Secrets (wrangler secret put ...): ANILIST_CLIENT_ID,
-// ANILIST_CLIENT_SECRET, MAL_CLIENT_ID, OAUTH_SIGNING_SECRET.
+// Secrets (wrangler secret put ...): ANILIST_CLIENT_SECRET and
+// OAUTH_SIGNING_SECRET. Client IDs are public vars in wrangler.jsonc.
 // MAL_CLIENT_SECRET is optional (MAL PKCE public-client exchange works
-// without it; sent when set). Optional var: ASSETLINK_CERT_SHA256.
+// without it; sent when set). If OAUTH_SIGNING_SECRET is unset the worker
+// falls back to ANILIST_CLIENT_SECRET for state-cookie signing so auth
+// keeps working with only that secret configured (set a dedicated
+// signing secret when you can).
 
 const APP_SCHEME = "anipresence";
 const STATE_COOKIE_MAX_AGE = 600; // 10 minutes to approve at the provider
@@ -94,9 +97,14 @@ async function hmacKey(secret) {
   );
 }
 
+/** Dedicated signing secret preferred; AniList client secret as fallback. */
+function signingKey(env) {
+  return env.OAUTH_SIGNING_SECRET || env.ANILIST_CLIENT_SECRET || "";
+}
+
 async function signState(env, payload) {
   const body = b64urlEncode(enc.encode(JSON.stringify(payload)));
-  const key = await hmacKey(env.OAUTH_SIGNING_SECRET);
+  const key = await hmacKey(signingKey(env));
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(body));
   return `${body}.${b64urlEncode(new Uint8Array(sig))}`;
 }
@@ -104,8 +112,8 @@ async function signState(env, payload) {
 async function verifyState(env, value) {
   try {
     const [body, sigB64, ...rest] = String(value).split(".");
-    if (!body || !sigB64 || rest.length) return null;
-    const key = await hmacKey(env.OAUTH_SIGNING_SECRET);
+    if (!body || !sigB64 || rest.length || !signingKey(env)) return null;
+    const key = await hmacKey(signingKey(env));
     const ok = await crypto.subtle.verify(
       "HMAC", key, b64urlDecode(sigB64), enc.encode(body),
     );
@@ -156,7 +164,7 @@ function missingConfig(env, provider) {
   } else if (!env[provider.secretEnv]) {
     missing.push(provider.secretEnv);
   }
-  if (!env.OAUTH_SIGNING_SECRET) missing.push("OAUTH_SIGNING_SECRET");
+  if (!signingKey(env)) missing.push("OAUTH_SIGNING_SECRET");
   return missing;
 }
 
@@ -386,10 +394,10 @@ async function handleCallback(request, env, providerKey) {
     });
   }
 
-  if (!env.OAUTH_SIGNING_SECRET) {
+  if (!signingKey(env)) {
     return errorPage({
       title: "Service not configured",
-      message: "Missing Worker secret: OAUTH_SIGNING_SECRET. See docs/cloudflare-worker.md.",
+      message: "Missing Worker secret: OAUTH_SIGNING_SECRET (or ANILIST_CLIENT_SECRET fallback). See docs/cloudflare-worker.md.",
       providerKey,
     });
   }
