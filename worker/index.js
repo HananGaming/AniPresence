@@ -489,6 +489,7 @@ function handleHealth(env) {
   const body = {
     ok: true,
     worker: "anipresence",
+    build: "2026-12-26-anilist-ua",
     providers: Object.fromEntries(
       Object.entries(PROVIDERS).map(([key, provider]) => [key, {
         configured: configured(env, provider),
