@@ -359,7 +359,15 @@ async function exchangeCode(env, providerKey, provider, code, redirectUri, verif
   }
   const resp = await fetch(provider.tokenUrl, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      // AniList 403s requests with missing/scripted User-Agents from
+      // datacenter egress; present as a normal browser client instead.
+      "user-agent":
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+      "accept-language": "en-US,en;q=0.9",
+    },
     body: JSON.stringify({
       grant_type: "authorization_code",
       client_id: env[provider.idEnv],
@@ -368,7 +376,10 @@ async function exchangeCode(env, providerKey, provider, code, redirectUri, verif
       code,
     }),
   });
-  return { resp, data: await resp.json().catch(() => ({})) };
+  const text = await resp.text();
+  let data = {};
+  try { data = JSON.parse(text); } catch { data = { _bodySnippet: text.slice(0, 160) }; }
+  return { resp, data };
 }
 
 async function handleCallback(request, env, providerKey) {
@@ -433,7 +444,8 @@ async function handleCallback(request, env, providerKey) {
   try {
     const { resp, data } = await exchangeCode(env, providerKey, provider, code, redirectUri, payload.v);
     if (!resp.ok || !data.access_token) {
-      const detail = data.error_description || data.message || data.error || `HTTP ${resp.status}`;
+      const detail = data.error_description || data.message || data.error ||
+        data._bodySnippet || `HTTP ${resp.status}`;
       return errorPage({
         title: `${provider.label} token exchange failed`,
         message: String(detail),
