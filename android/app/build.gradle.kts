@@ -82,6 +82,14 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    // Official Discord Social SDK (Portal-gated AAR in libs/). Declaring
+    // the dependency is also what enables Prefab publishing, which the
+    // C++ bridge needs via find_package(discord_partner_sdk). Without
+    // the AAR the stub bridge is built instead (see CMakeLists.txt).
+    if (hasDiscordAar) {
+        implementation(files("libs/discord_partner_sdk.aar"))
+    }
+
     testImplementation("junit:junit:4.13.2")
 }
 
