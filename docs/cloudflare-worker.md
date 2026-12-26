@@ -47,8 +47,8 @@ Set with `wrangler secret put <NAME>` (never commit values):
 | --- | --- | --- |
 | `ANILIST_CLIENT_ID` | yes | AniList app client ID |
 | `ANILIST_CLIENT_SECRET` | yes | AniList app client secret |
-| `MAL_CLIENT_ID` | yes | MyAnimeList app client ID |
-| `MAL_CLIENT_SECRET` | yes | MyAnimeList app client secret |
+| `MAL_CLIENT_ID` | yes | MyAnimeList app client ID (32 bytes per MAL docs) |
+| `MAL_CLIENT_SECRET` | optional | MyAnimeList app client secret (64 bytes) — only needed if your MAL app type issued one; MAL's PKCE public-client exchange works without it, and the Worker sends it when set |
 | `OAUTH_SIGNING_SECRET` | yes | Random ≥32-byte HMAC key for the state cookie. Generate with `openssl rand -hex 32` |
 | `ASSETLINK_CERT_SHA256` | optional var | Release signing-cert SHA-256 fingerprint (enables verified App Links, below) |
 

@@ -19,8 +19,9 @@
 // docs/cloudflare-worker.md.
 //
 // Secrets (wrangler secret put ...): ANILIST_CLIENT_ID,
-// ANILIST_CLIENT_SECRET, MAL_CLIENT_ID, MAL_CLIENT_SECRET,
-// OAUTH_SIGNING_SECRET. Optional var: ASSETLINK_CERT_SHA256.
+// ANILIST_CLIENT_SECRET, MAL_CLIENT_ID, OAUTH_SIGNING_SECRET.
+// MAL_CLIENT_SECRET is optional (MAL PKCE public-client exchange works
+// without it; sent when set). Optional var: ASSETLINK_CERT_SHA256.
 
 const APP_SCHEME = "anipresence";
 const STATE_COOKIE_MAX_AGE = 600; // 10 minutes to approve at the provider
@@ -141,13 +142,20 @@ function parseCookies(request) {
 }
 
 function configured(env, provider) {
-  return Boolean(env[provider.idEnv] && env[provider.secretEnv] && env.OAUTH_SIGNING_SECRET);
+  return missingConfig(env, provider).length === 0;
 }
 
 function missingConfig(env, provider) {
   const missing = [];
   if (!env[provider.idEnv]) missing.push(provider.idEnv);
-  if (!env[provider.secretEnv]) missing.push(provider.secretEnv);
+  // MAL is a PKCE public client: its token exchange works without a
+  // client secret (the secret is included when set, for apps that have
+  // one). AniList's code grant requires the secret.
+  if (provider.pkce) {
+    // secret optional for MAL
+  } else if (!env[provider.secretEnv]) {
+    missing.push(provider.secretEnv);
+  }
   if (!env.OAUTH_SIGNING_SECRET) missing.push("OAUTH_SIGNING_SECRET");
   return missing;
 }
@@ -327,11 +335,13 @@ async function exchangeCode(env, providerKey, provider, code, redirectUri, verif
     const form = new URLSearchParams({
       grant_type: "authorization_code",
       client_id: env[provider.idEnv],
-      client_secret: env[provider.secretEnv],
       code,
       redirect_uri: redirectUri,
       code_verifier: verifier || "",
     });
+    // Include the secret only when the MAL app has one (confidential
+    // client); public-client PKCE exchange omits it.
+    if (env[provider.secretEnv]) form.set("client_secret", env[provider.secretEnv]);
     const resp = await fetch(provider.tokenUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
@@ -460,7 +470,10 @@ function handleHealth(env) {
     ok: true,
     worker: "anipresence",
     providers: Object.fromEntries(
-      Object.entries(PROVIDERS).map(([key, provider]) => [key, configured(env, provider)]),
+      Object.entries(PROVIDERS).map(([key, provider]) => [key, {
+        configured: configured(env, provider),
+        missing: missingConfig(env, provider),
+      }]),
     ),
     assetlinks: Boolean(env.ASSETLINK_CERT_SHA256),
   };
