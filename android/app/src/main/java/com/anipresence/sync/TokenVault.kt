@@ -76,6 +76,7 @@ class TokenVault(context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
         const val ANILIST_TOKEN = "anilist_access_token"
+        const val ANILIST_REFRESH_TOKEN = "anilist_refresh_token"
         const val MAL_ACCESS_TOKEN = "mal_access_token"
         const val MAL_REFRESH_TOKEN = "mal_refresh_token"
         const val MAL_EXPIRY_EPOCH_SEC = "mal_expiry_epoch_sec"

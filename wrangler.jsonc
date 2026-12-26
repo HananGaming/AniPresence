@@ -1,0 +1,19 @@
+{
+  // AniPresence OAuth broker — deploy with: npx wrangler deploy
+  // (Cloudflare Workers Builds also picks this file up from the repo root.)
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "anipresence",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+  // No bindings: the worker is stateless (HMAC-signed state cookie).
+  // Secrets are set with `wrangler secret put`, never committed:
+  //   ANILIST_CLIENT_ID, ANILIST_CLIENT_SECRET,
+  //   MAL_CLIENT_ID, MAL_CLIENT_SECRET, OAUTH_SIGNING_SECRET
+  // Optional var: ASSETLINK_CERT_SHA256 (enables /.well-known/assetlinks.json).
+  "vars": {
+    // Public identifier for Android App Links (not a secret). Set this to
+    // enable verified App Links later; see docs/cloudflare-worker.md.
+    // "ASSETLINK_CERT_SHA256": "AA:BB:CC:..."
+  },
+  "observability": { "enabled": true }
+}

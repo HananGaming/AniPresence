@@ -35,6 +35,14 @@ Authorization docs: https://myanimelist.net/apiconfig/references/authorization
 
 ## OAuth and token storage
 
+AniList/MAL login is brokered by the Cloudflare Worker in `worker/index.js`
+(deployed as `anipresence` at https://anipresence.farseen.workers.dev/):
+server-side authorization-code exchange with Worker secrets, HMAC-signed
+state cookie, MAL PKCE `plain`, tokens returned to the app via the
+`anipresence://` custom scheme. Provider redirect URIs are the Worker
+callbacks. See `docs/cloudflare-worker.md` for secrets, deployment, and
+the verified-App-Links upgrade path.
+
 - Use the system browser / Custom Tabs, never an embedded WebView.
 - Use `state` validation (CSRF) and PKCE where supported.
 - Store tokens encrypted, backed by Android Keystore. Never in plain SharedPreferences, logs, or the repository.

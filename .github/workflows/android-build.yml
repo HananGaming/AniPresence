@@ -56,3 +56,17 @@ jobs:
         run: gradle :app:assembleDebug
       - name: Unit tests
         run: gradle :app:testDebugUnitTest
+
+  worker:
+    name: Cloudflare Worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check (ESM)
+        run: |
+          cp worker/index.js /tmp/worker-check.mjs
+          node --check /tmp/worker-check.mjs

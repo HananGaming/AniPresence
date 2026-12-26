@@ -54,8 +54,8 @@ Public client IDs go in `android/gradle.properties` (override locally):
 
 ```properties
 discordAppId=123456789012345678   # Discord Developer Portal application ID
-anilistClientId=...               # AniList app, redirect URI: anipresence://anilist-auth
-malClientId=...                   # MAL app, redirect URI: anipresence://mal-auth
+anilistClientId=...               # optional: AniList API client id for direct calls
+malClientId=...                   # optional: MAL API client id for direct calls
 ```
 
 Discord presence uses the **Discord Social SDK ≥ 1.10 (C++)** with
@@ -93,7 +93,7 @@ and signed in with activity sharing enabled.
 - AniList GraphQL API: https://docs.anilist.co/
 - MyAnimeList API v2: https://myanimelist.net/apiconfig/references/api/v2
 
-OAuth client IDs/secrets and tokens are never committed. Configure them locally (see `docs/api-integration.md`).
+OAuth runs through the Cloudflare Worker broker (`worker/index.js`, https://anipresence.farseen.workers.dev/): provider client secrets live in Worker secrets, never in the APK. Register `https://anipresence.farseen.workers.dev/auth/anilist/callback` and `.../auth/mal/callback` with AniList/MAL. Full setup + secrets list: `docs/cloudflare-worker.md`.
 
 ## License
 

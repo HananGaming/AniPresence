@@ -44,6 +44,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="anipresence" android:host="mal-auth" />
             </intent-filter>
+            <!-- Worker OAuth broker error/cancel return ("Back to AniPresence"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anipresence" android:host="auth-error" />
+            </intent-filter>
         </activity>
 
         <!-- Required for MediaSession access. The user grants this in system

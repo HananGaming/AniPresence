@@ -33,11 +33,14 @@ import com.anipresence.detection.PlaybackRepository
 import com.anipresence.presence.DiscordNative
 import com.anipresence.sync.AniListClient
 import com.anipresence.sync.MalClient
-import com.anipresence.sync.MalPkce
 import com.anipresence.sync.TokenVault
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
+
+/** Cloudflare Worker OAuth broker (worker/index.js). Client secrets live
+ *  there, never in the APK; tokens return via the anipresence:// scheme. */
+private const val WORKER_BASE_URL = "https://anipresence.farseen.workers.dev"
 
 /**
  * Single-activity UI (framework views — no Compose dependency in this
@@ -374,10 +377,11 @@ class MainActivity : Activity() {
             settings.syncEnabled = v
         })
         syncCard.addView(text(
-            "Setup: set anilistClientId / malClientId in android/gradle.properties and " +
-                "register anipresence://anilist-auth and anipresence://mal-auth as the " +
-                "redirect URIs in each provider's app settings. Progress syncs at " +
-                "≥80% watched and never downgrades.",
+            "Login runs through the AniPresence Cloudflare Worker (OAuth broker): " +
+                "client secrets stay server-side, tokens return to the app and are " +
+                "stored in the Android Keystore. Provider apps must register the " +
+                "Worker callback URLs — see docs/cloudflare-worker.md. Progress syncs " +
+                "at ≥80% watched and never downgrades.",
             12f, R.color.ap_text_muted,
         ).apply { setPadding(0, dp(10), 0, 0) })
         root.addView(syncCard)
@@ -752,17 +756,16 @@ class MainActivity : Activity() {
         )
 
         val (anilistText, anilistColor) = accountState(
-            "anilist", TokenVault.ANILIST_TOKEN, BuildConfig.ANILIST_CLIENT_ID,
+            "anilist", TokenVault.ANILIST_TOKEN,
         )
         setValue(accountValueViews, "anilist", anilistText, anilistColor)
         val (malText, malColor) = accountState(
-            "mal", TokenVault.MAL_ACCESS_TOKEN, BuildConfig.MAL_CLIENT_ID,
+            "mal", TokenVault.MAL_ACCESS_TOKEN,
         )
         setValue(accountValueViews, "mal", malText, malColor)
     }
 
-    private fun accountState(provider: String, tokenKey: String, clientId: String): Pair<String, Int> {
-        if (clientId.isBlank()) return "Client ID not set" to R.color.ap_text_muted
+    private fun accountState(provider: String, tokenKey: String): Pair<String, Int> {
         if (vault.get(tokenKey) != null) return "Connected ✓" to R.color.ap_live_green
         if (settings.needsReauth(provider)) {
             return "Expired — tap Connect to re-link" to R.color.ap_warn
@@ -878,42 +881,46 @@ class MainActivity : Activity() {
     }
 
     private fun connectAniList() {
-        val id = BuildConfig.ANILIST_CLIENT_ID
-        if (id.isBlank()) {
-            toast("Set anilistClientId in android/gradle.properties first")
-            return
-        }
-        openBrowser(AniListClient.authorizeUrl(id))
+        // The Worker broker holds the client ID/secret, runs the code
+        // exchange, and returns tokens to anipresence://anilist-auth.
+        openBrowser("$WORKER_BASE_URL/auth/anilist/start")
     }
 
     private fun connectMal() {
-        val id = BuildConfig.MAL_CLIENT_ID
-        if (id.isBlank()) {
-            toast("Set malClientId in android/gradle.properties first")
-            return
-        }
-        val verifier = MalPkce.newVerifier()
-        val state = MalPkce.newState()
-        settings.saveMalPkce(verifier, state)
-        openBrowser(MalClient(id).authorizeUrl(verifier, state))
+        // Same broker pattern; PKCE (plain) state/verifier are managed
+        // server-side by the Worker for this flow.
+        openBrowser("$WORKER_BASE_URL/auth/mal/start")
+    }
+
+    /** Query/fragment params of a deep link as a map (values URL-decoded). */
+    private fun linkParams(data: Uri): Map<String, String> {
+        fun parse(raw: String?): Map<String, String> =
+            raw?.split("&")?.mapNotNull { part ->
+                val idx = part.indexOf('=')
+                if (idx <= 0) null else part.substring(0, idx) to Uri.decode(part.substring(idx + 1))
+            }?.toMap().orEmpty()
+        return parse(data.fragment) + parse(data.encodedQuery)
     }
 
     private fun handleDeepLink(intent: Intent?) {
         val data: Uri = intent?.data ?: return
         when (data.host) {
+            // Worker broker: tokens arrive in the fragment after the
+            // server-side code exchange (anipresence://anilist-auth#...).
             "anilist-auth" -> {
-                val token = data.fragment
-                    ?.split("&")
-                    ?.firstOrNull { it.startsWith("access_token=") }
-                    ?.removePrefix("access_token=")
+                val params = linkParams(data)
+                val token = params["access_token"]
                 if (token.isNullOrBlank()) {
-                    toast("AniList login failed (no token returned)")
+                    toast("AniList login failed (${params["error"] ?: "no token returned"})")
                     return
                 }
                 executor.execute {
                     try {
                         val viewer = AniListClient().viewer(token)
                         vault.put(TokenVault.ANILIST_TOKEN, token)
+                        params["refresh_token"]?.takeIf { it.isNotBlank() }?.let {
+                            vault.put(TokenVault.ANILIST_REFRESH_TOKEN, it)
+                        }
                         settings.setNeedsReauth("anilist", false)
                         runOnUiThread {
                             toast("AniList connected as ${viewer.second}")
@@ -925,12 +932,33 @@ class MainActivity : Activity() {
                 }
             }
             "mal-auth" -> {
+                val params = linkParams(data)
+                val accessToken = params["access_token"]
+                if (!accessToken.isNullOrBlank()) {
+                    // Worker broker flow (primary): tokens already exchanged.
+                    vault.put(TokenVault.MAL_ACCESS_TOKEN, accessToken)
+                    params["refresh_token"]?.takeIf { it.isNotBlank() }?.let {
+                        vault.put(TokenVault.MAL_REFRESH_TOKEN, it)
+                    }
+                    val expiresIn = params["expires_in"]?.toLongOrNull() ?: 3600L
+                    vault.put(
+                        TokenVault.MAL_EXPIRY_EPOCH_SEC,
+                        (System.currentTimeMillis() / 1000 + expiresIn).toString(),
+                    )
+                    settings.setNeedsReauth("mal", false)
+                    toast("MyAnimeList connected")
+                    refreshAll()
+                    return
+                }
+                // Legacy direct flow (only if the MAL app is registered with
+                // the anipresence://mal-auth redirect instead of the Worker):
+                // exchange the code on-device with the PKCE verifier we kept.
                 val code = data.getQueryParameter("code")
                 val state = data.getQueryParameter("state")
                 val expectedState = settings.malPkceState()
                 val verifier = settings.malPkceVerifier()
                 if (code.isNullOrBlank() || verifier.isNullOrBlank() || state != expectedState) {
-                    toast("MAL login failed (bad or missing state/code)")
+                    toast("MAL login failed (${params["error"] ?: "bad or missing state/code"})")
                     return
                 }
                 settings.clearMalPkce()
@@ -953,6 +981,15 @@ class MainActivity : Activity() {
                         runOnUiThread { toast("MAL login failed: ${t.message}") }
                     }
                 }
+            }
+            "auth-error" -> {
+                val params = linkParams(data)
+                val provider = when (params["provider"]) {
+                    "anilist" -> "AniList"
+                    "mal" -> "MyAnimeList"
+                    else -> "Login"
+                }
+                toast("$provider login failed or was cancelled — tap Connect to try again")
             }
         }
     }
